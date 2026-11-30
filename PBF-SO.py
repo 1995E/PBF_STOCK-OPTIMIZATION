@@ -110,7 +110,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
-                    background-color: #007EFF;
+                    background-color: #ffffff;
                     padding: 5px 1000px;
                     border-radius: 8px;
                     border-left: 5px solid #007EFF;
