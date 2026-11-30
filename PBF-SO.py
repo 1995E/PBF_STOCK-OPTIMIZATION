@@ -22,7 +22,7 @@ custom_css = """
 <style>
     /* Custom style for the active tab */
     .stTabs > .tablist > .react-tabs__tab--selected {
-        background-color: #0e1117;
+        background-color: #FF0000;
         color: #ffffff;
         font-family: 'Courier New', Courier, monospace;
     }
