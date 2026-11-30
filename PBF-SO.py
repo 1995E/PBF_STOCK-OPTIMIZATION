@@ -113,7 +113,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     background-color: #ffffff;
                     padding: 5px 1000px;
                     border-radius: 8px;
-                    border-top: 5px solid #474747;
+                    border-top: 25px solid #474747;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 ">
                     <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock</div>
