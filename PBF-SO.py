@@ -111,7 +111,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
                     background-color: #F3F4F6;
-                    padding: 15px 25px;
+                    padding: 15px 55px;
                     border-radius: 8px;
                     border-left: 5px solid #007EFF;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
@@ -175,7 +175,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         y=0.95
                     ),
                     annotations=[dict(
-                        text=f"<b>Total</b><br>${total_plant_val/1e6:.1f}M",
+                        text=f"<b>Total</b><br>${total_plant_val/1e6:.2f}M",
                         x=0.5, y=0.5, font_size=18, showarrow=False, font_color='#007EFF'
                     )],
                     showlegend=True,
@@ -272,7 +272,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         y=0.95
                     ),
                     annotations=[dict(
-                        text=f"<b>Total</b><br>${total_fasd_val/1e6:.1f}M",
+                        text=f"<b>Total</b><br>${total_fasd_val/1e6:.2f}M",
                         x=0.5, y=0.5, font_size=20, showarrow=False, font_color='#007EFF'
                     )],
                     showlegend=True,
