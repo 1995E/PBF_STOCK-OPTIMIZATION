@@ -111,13 +111,13 @@ if uploaded_materials is not None and uploaded_prices is not None:
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
                     background-color: #ffffff;
-                    padding: 5px 30px;
+                    padding: 15px 50px;
                     border-radius: 8px;
                     border-left: 10px solid #474747;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 ">
                     <div style="font-size: 0.85rem; color: #4B5563; font-weight: 300; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock Value</div>
-                    <div style="font-size: 1.8rem; color: #111827; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
+                    <div style="font-size: 1.8rem; color: ##007EFF; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
                 </div>
             </div>
             """,
