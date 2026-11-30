@@ -257,7 +257,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )
                 fig_fasd.update_layout(
                     title=dict(
-                        text=f'<b>FASD Status Distribution {plant "Plant" if plant else "All Plants"}</b>',
+                        text=f'<b>FASD Status Distribution {plant  if plant else "All Plants"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
                         y=0.95
@@ -293,7 +293,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )
                 fig_fasd.update_layout(
                     title=dict(
-                        text=f'<b>FASD Status {plant if plant else "All plant"}</b>',
+                        text=f'<b>FASD Status {plant if plant else "All Plant"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
                         y=0.95
@@ -354,7 +354,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         "FASD": fasd_v_order,
                         "Material discipline": ordered_disciplines
                     },
-                    title=f'FASD Stock Value per Discipline {plant if plant else "All plants"}',
+                    title=f'FASD Stock Value per Discipline {plant if plant else "All Plants"}',
                     barmode='stack',
                     color='FASD',
                     color_discrete_map={
