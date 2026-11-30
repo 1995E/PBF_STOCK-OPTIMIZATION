@@ -481,11 +481,11 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
 
-                    Total -> PD_V1 [color="#3B82F6"];
-                    Total -> ND [color="#F59E0B"];
-                    PD_V1 -> SE [color="#10B981"];
-                    PD_V1 -> SU [color="#10B981"];
-                    PD_V1 -> MM [color="#10B981"];
+                    Total -> PD_V1 [color="#000000"];
+                    Total -> ND [color="#000000"];
+                    PD_V1 -> SE [color="#000000"];
+                    PD_V1 -> SU [color="#000000"];
+                    PD_V1 -> MM [color="#000000"];
                 }}
                 """
 
