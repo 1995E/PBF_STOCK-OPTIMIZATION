@@ -183,7 +183,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     orientation='v',
                 )
                 fig_plant.update_traces(
-                    texttemplate='<b>$%{text:,.2s}<b>',
+                    texttemplate='$%{text:,.2s}',
                     textposition='outside',
                     textfont=dict(
                         size=12,
@@ -288,7 +288,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                    category_orders={"FASD": fasd_order}
                 )
                 fig_fasd.update_traces(
-                    texttemplate='<b>$%{text:,.2s}<b>',
+                    texttemplate='$%{text:,.2s}',
                     textposition='auto',
                 )
                 fig_fasd.update_layout(
@@ -365,7 +365,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     }
                 )
                 fig_disp.update_traces(
-                    texttemplate='<b>$%{text:,.2s}<b>',
+                    texttemplate='$%{text:,.2s}',
                     textposition='inside',
                     insidetextanchor='middle'
                 )
