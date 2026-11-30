@@ -24,6 +24,12 @@ with st.sidebar:
     )
     uploaded_materials = st.file_uploader("Material Overview per Plant (Excel)", type=["xlsx"])
     uploaded_prices = st.file_uploader("Material Overview per Price (Excel)", type=["xlsx"])
+    
+    st.markdown("---")
+    st.header("KPI Card Customization")
+    kpi_bg_color = st.color_picker("Circle Background Color", value="#007EFF")
+    kpi_text_color = st.color_picker("Circle Text Color", value="#FFFFFF")
+    kpi_size = st.slider("Circle Size (pixels)", min_value=120, max_value=250, value=170, step=10)
     st.markdown("---")
 
 
@@ -99,6 +105,37 @@ if uploaded_materials is not None and uploaded_prices is not None:
     tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
     with tab1:
+        # Group by plant to determine total_plant_val early
+        plant_stock_df = stock_greater_zero.groupby('Plant', as_index=False)['Stock Value'].sum()
+        total_plant_val = plant_stock_df['Stock Value'].sum()
+
+        # Circular KPI card section with customizable styling
+        st.markdown(
+            f"""
+            <div style="display: flex; justify-content: center; align-items: center; margin-bottom: 25px;">
+                <div style="
+                    width: {kpi_size}px;
+                    height: {kpi_size}px;
+                    background-color: {kpi_bg_color};
+                    border-radius: 50%;
+                    display: flex;
+                    flex-direction: column;
+                    justify-content: center;
+                    align-items: center;
+                    box-shadow: 0px 4px 10px rgba(0,0,0,0.15);
+                    color: {kpi_text_color};
+                    font-family: 'Segoe UI', Helvetica, sans-serif;
+                    text-align: center;
+                    padding: 10px;
+                ">
+                    <span style="font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock Value</span>
+                    <span style="font-size: 1.5rem; font-weight: bold; margin-top: 5px;">${total_plant_val:,.2f}</span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
         # Ensure uniform control bar on top to align everything horizontally
         col_toggle1, col_toggle2, col_toggle3 = st.columns([1, 1, 1])
         with col_toggle1:
@@ -114,11 +151,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
         col1, col2, col3 = st.columns([1, 1, 1], gap="small")
 
         with col1:
-            # Group by plant
-            plant_stock_df = stock_greater_zero.groupby('Plant', as_index=False)['Stock Value'].sum()
             # Sort descending from highest to lowest stock value
             plant_stock_df = plant_stock_df.sort_values(by='Stock Value', ascending=False)
-            total_plant_val = plant_stock_df['Stock Value'].sum()
             sorted_plants_list = plant_stock_df['Plant'].tolist()
 
             if chart_mode_plant:
@@ -211,7 +245,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             # Group by FASD status
             fasd_stock_df = filtered_stock_fasd.groupby('FASD', as_index=False)['Stock Value'].sum()
 
-            # Define desired order: Fast, Active, Slow, Dead (from top to bottom as requested)
+            # Define desired order: Fast, Active, Slow, Dead
             fasd_order = ['Fast', 'Active', 'Slow', 'Dead']
             fasd_stock_df['FASD'] = pd.Categorical(fasd_stock_df['FASD'], categories=fasd_order, ordered=True)
             fasd_stock_df = fasd_stock_df.sort_values('FASD', ascending=True)
@@ -238,7 +272,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )
                 fig_fasd.update_layout(
                     title=dict(
-                        text=f'<b>FASD Status Distribution {plant  if plant else "All Plants"}</b>',
+                        text=f'<b>FASD Status Distribution {plant if plant else "All Plants"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
                         y=0.95
