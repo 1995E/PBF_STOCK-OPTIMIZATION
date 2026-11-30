@@ -439,21 +439,21 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
                     Total [
                         label="Materials in {plant if plant else 'All'} plant\n{Total_removed_materials}",
-                        fillcolor="#474747",
-                        color="#474747",
+                        fillcolor="#1F2937",
+                        color="#1F2937",
                         fontcolor="#FFFFFF",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     PD_V1 [
                         label="Stock materials\n{cnt_pd_v1}",
-                        fillcolor="#ECFDF5",
+                        fillcolor="#10B981",
                         color="#10B981",
                         fontcolor="#065F46",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     ND [
                         label="Non-stocked materials\n{cnt_nd}",
-                        fillcolor="#FFFBEB",
+                        fillcolor="#F59E0B",
                         color="#F59E0B",
                         fontcolor="#92400E",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
@@ -461,22 +461,22 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
                     SE [
                         label="SE: {sum_se}\nStock value: ${val_se:,.2f}",
-                        fillcolor="#FDF2F8",
-                        color="#EC4899",
+                        fillcolor="#3B82F6",
+                        color="#3B82F6",
                         fontcolor="#9D174D",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     SU [
                         label="SU: {sum_su}\nStock value: ${val_su:,.2f}",
-                        fillcolor="#F5F3FF",
-                        color="#8B5CF6",
+                        fillcolor="#6366F1",
+                        color="#6366F1",
                         fontcolor="#5B21B6",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     MM [
                         label="MM: {sum_mm}\nStock value: ${val_mm:,.2f}",
-                        fillcolor="#EEF2FF",
-                        color="#6366F1",
+                        fillcolor="#8B5CF6",
+                        color="#8B5CF6",
                         fontcolor="#3730A3",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
