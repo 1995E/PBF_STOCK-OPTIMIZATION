@@ -190,6 +190,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     y='Stock Value',
                     text='Stock Value',
                     orientation='v',
+                    color_discrete_sequence=['#007EFF']
                 )
                 fig_plant.update_traces(
                     texttemplate='$%{text:,.2s}',
