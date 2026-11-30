@@ -121,7 +121,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     display: flex;
                     flex-direction: column;
                     justify-content: center;
-                    align-items: center;
+                    align-items: left;
                     box-shadow: 0px 4px 10px rgba(0,0,0,0.15);
                     color: {kpi_text_color};
                     font-family: 'Segoe UI', Helvetica, sans-serif;
