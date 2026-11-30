@@ -439,7 +439,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
                     Total [
                         label="Materials in {plant if plant else 'All'} plant\n{Total_removed_materials}",
-                        fillcolor="#EFF6FF",
+                        fillcolor="#474747",
                         color="#3B82F6",
                         fontcolor="#1E40AF",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
