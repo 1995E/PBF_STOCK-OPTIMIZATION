@@ -110,10 +110,10 @@ if uploaded_materials is not None and uploaded_prices is not None:
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
-                    background-color: #474747;
+                    background-color: #ffffff;
                     padding: 5px 30px;
                     border-radius: 8px;
-                    border-left: 10px solid #007EFF;
+                    border-left: 10px solid #474747;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 ">
                     <div style="font-size: 0.85rem; color: #4B5563; font-weight: 300; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock Value</div>
