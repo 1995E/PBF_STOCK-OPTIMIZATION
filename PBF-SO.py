@@ -110,14 +110,14 @@ if uploaded_materials is not None and uploaded_prices is not None:
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
-                    background-color: #F3F4F6;
-                    padding: 15px 25px;
+                    background-color: #ffffff;
+                    padding: 5px 1000px;
                     border-radius: 8px;
-                    border-left: 5px solid #007EFF;
+                    border-top: 10px solid #474747;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 ">
-                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock Value</div>
-                    <div style="font-size: 1.8rem; color: #111827; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock</div>
+                    <div style="font-size: 1.8rem; color: #007EFF; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
                 </div>
             </div>
             """,
@@ -175,7 +175,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         y=0.95
                     ),
                     annotations=[dict(
-                        text=f"<b>Total</b><br>${total_plant_val/1e6:.1f}M",
+                        text=f"<b>Total</b><br>${total_plant_val/1e6:.2f}M",
                         x=0.5, y=0.5, font_size=18, showarrow=False, font_color='#007EFF'
                     )],
                     showlegend=True,
@@ -190,6 +190,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     y='Stock Value',
                     text='Stock Value',
                     orientation='v',
+                    color_discrete_sequence=['#474747']
                 )
                 fig_plant.update_traces(
                     texttemplate='$%{text:,.2s}',
@@ -272,7 +273,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         y=0.95
                     ),
                     annotations=[dict(
-                        text=f"<b>Total</b><br>${total_fasd_val/1e6:.1f}M",
+                        text=f"<b>Total</b><br>${total_fasd_val/1e6:.2f}M",
                         x=0.5, y=0.5, font_size=20, showarrow=False, font_color='#007EFF'
                     )],
                     showlegend=True,
@@ -440,9 +441,9 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
                     Total [
                         label="Materials in {plant if plant else 'All'} plant\n{Total_removed_materials}",
-                        fillcolor="#EFF6FF",
-                        color="#3B82F6",
-                        fontcolor="#1E40AF",
+                        fillcolor="#474747",
+                        color="#474747",
+                        fontcolor="#FFFFFF",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     PD_V1 [
@@ -461,32 +462,32 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     ];
 
                     SE [
-                        label="SE: {sum_se}\nStock: ${val_se:,.2f}",
+                        label="SE: {sum_se}\nStock value: ${val_se:,.2f}",
                         fillcolor="#FDF2F8",
                         color="#EC4899",
                         fontcolor="#9D174D",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     SU [
-                        label="SU: {sum_su}\nStock: ${val_su:,.2f}",
+                        label="SU: {sum_su}\nStock value: ${val_su:,.2f}",
                         fillcolor="#F5F3FF",
                         color="#8B5CF6",
                         fontcolor="#5B21B6",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
                     MM [
-                        label="MM: {sum_mm}\nStock: ${val_mm:,.2f}",
+                        label="MM: {sum_mm}\nStock value: ${val_mm:,.2f}",
                         fillcolor="#EEF2FF",
                         color="#6366F1",
                         fontcolor="#3730A3",
                         fontname="Segoe UI Semibold, Segoe UI, Helvetica, Arial, sans-serif"
                     ];
 
-                    Total -> PD_V1 [color="#3B82F6"];
-                    Total -> ND [color="#F59E0B"];
-                    PD_V1 -> SE [color="#10B981"];
-                    PD_V1 -> SU [color="#10B981"];
-                    PD_V1 -> MM [color="#10B981"];
+                    Total -> PD_V1 [color="#000000"];
+                    Total -> ND [color="#000000"];
+                    PD_V1 -> SE [color="#000000"];
+                    PD_V1 -> SU [color="#000000"];
+                    PD_V1 -> MM [color="#000000"];
                 }}
                 """
 
