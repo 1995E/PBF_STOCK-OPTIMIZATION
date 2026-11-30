@@ -110,7 +110,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
-                    background-color: #ffffff;
+                    background-color: #474747;
                     padding: 5px 30px;
                     border-radius: 8px;
                     border-left: 10px solid #007EFF;
@@ -190,7 +190,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     y='Stock Value',
                     text='Stock Value',
                     orientation='v',
-                    color_discrete_sequence=['#007EFF']
+                    color_discrete_sequence=['#474747']
                 )
                 fig_plant.update_traces(
                     texttemplate='$%{text:,.2s}',
