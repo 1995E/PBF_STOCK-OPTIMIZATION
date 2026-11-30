@@ -424,7 +424,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         color="#D1D5DB",
                         fillcolor="#F9FAFB",
                         fontname="Segoe UI, Helvetica, Arial, sans-serif",
-                        fontsize=15,
+                        fontsize=25,
                         fontcolor="#1F2937",
                         penwidth=1.5,
                         width=2.5,
