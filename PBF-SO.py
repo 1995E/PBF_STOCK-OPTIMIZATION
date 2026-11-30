@@ -12,25 +12,6 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Inject CSS for column separators and general chart fitting
-st.markdown("""
-<style>
-/* Add vertical dividers between the main layout columns */
-div[data-testid="column"]:nth-of-type(1) {
-    border-right: 1px solid #E5E7EB;
-    padding-right: 20px;
-}
-div[data-testid="column"]:nth-of-type(2) {
-    border-right: 1px solid #E5E7EB;
-    padding-right: 20px;
-    padding-left: 10px;
-}
-div[data-testid="column"]:nth-of-type(3) {
-    padding-left: 10px;
-}
-</style>
-""", unsafe_allow_html=True)
-
 plant = st.segmented_control(
     "Select plant",
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
