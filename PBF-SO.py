@@ -420,7 +420,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     graph [rankdir=LR, size="8,5", bgcolor="transparent", splines=ortho, nodesep=0.4, ranksep=0.6];
                     node [
                         shape=box,
-                        style="filled",
+                        style="filled, rounded",
                         color="#D1D5DB",
                         fillcolor="#F9FAFB",
                         fontname="Segoe UI, Helvetica, Arial, sans-serif",
