@@ -333,7 +333,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     yaxis_title="FASD Status",
                     coloraxis_showscale=False,
                     plot_bgcolor='rgba(0,0,0,0)',
-                    paper_bgcolor='rgba(0,0,0,0)',
+                    paper_bgcolor='rgba(252, 252, 252)',
                     xaxis=dict(
                         showgrid=True,
                         gridcolor='rgba(235,235,235,1)',
@@ -407,7 +407,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     xaxis={'showgrid': False, 'tickangle': -45, 'automargin': True},
                     yaxis={'gridcolor': 'rgba(235,235,235,1)', 'automargin': True},
                     plot_bgcolor='rgba(0,0,0,0)',
-                    paper_bgcolor='rgba(0,0,0,0)',
+                    paper_bgcolor='rgba(252, 252, 252)',
                     legend=dict(orientation="v", yanchor="top", y=1, xanchor="right", x=1),
                     height=450,
                     margin=dict(t=60, b=50, l=10, r=10),
