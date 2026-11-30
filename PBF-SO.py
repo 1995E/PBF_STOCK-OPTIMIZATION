@@ -232,7 +232,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     yaxis_title="Stock Value",
                     coloraxis_showscale=False,
                     plot_bgcolor='rgba(0,0,0,0)',
-                    paper_bgcolor='rgba(201, 198, 187)',
+                    paper_bgcolor='rgba(252, 252, 252)',
                     xaxis=dict(
                         showgrid=False,
                         gridcolor='rgba(235,235,235,1)',
