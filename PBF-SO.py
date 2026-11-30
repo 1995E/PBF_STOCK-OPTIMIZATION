@@ -139,8 +139,29 @@ if uploaded_materials is not None and uploaded_prices is not None:
         # Second divider after the toggles
         st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
+        # Inject CSS to style vertical dividers on columns inside tab1
+        st.markdown(
+            """
+            <style>
+            div[data-testid="column"]:nth-of-type(1) {
+                border-right: 1px solid #D1D5DB;
+                padding-right: 20px;
+            }
+            div[data-testid="column"]:nth-of-type(2) {
+                border-right: 1px solid #D1D5DB;
+                padding-left: 10px;
+                padding-right: 20px;
+            }
+            div[data-testid="column"]:nth-of-type(3) {
+                padding-left: 10px;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True
+        )
+
         # Use st.columns with gap for visual separation if needed, or manual vertical lines
-        col1, col2, col3 = st.columns([1, 1, 1], gap="small")
+        col1, col2, col3 = st.columns([1, 1, 1], gap="medium")
 
         with col1:
             # Group by plant
@@ -253,7 +274,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     names='FASD',
                     hole=0.55,
                     color='FASD',
-                    color_discrete_map={ 
+                    color_discrete_map={
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
@@ -289,7 +310,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     text='Stock Value',
                     orientation='h',
                     color='FASD',
-                    color_discrete_map={ 
+                    color_discrete_map={
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
