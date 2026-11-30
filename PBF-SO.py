@@ -84,6 +84,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
     # Calculate the Total Stock Value for SE, SU, and MM groups in the current selection
     val_se = pd_v1_df[pd_v1_df['Gest_2L'] == 'SE']['Stock Value'].sum()
     val_su = pd_v1_df[pd_v1_df['Gest_2L'] == 'SU']['Stock Value'].sum()
+
     val_mm = pd_v1_df[pd_v1_df['Gest_2L'] == 'MM']['Stock Value'].sum()
 
     # Prepare stock overview data
@@ -123,6 +124,9 @@ if uploaded_materials is not None and uploaded_prices is not None:
             unsafe_allow_html=True
         )
 
+        # First divider before the toggles
+        st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
+
         # Ensure uniform control bar on top to align everything horizontally
         col_toggle1, col_toggle2, col_toggle3 = st.columns([1, 1, 1])
         with col_toggle1:
@@ -132,6 +136,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         with col_toggle3:
             show_discipline_chart = st.toggle("Show FASD Stock Value by Discipline", value=False, key="toggle_col3_view")
 
+        # Second divider after the toggles
         st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
         # Use st.columns with gap for visual separation if needed, or manual vertical lines
@@ -247,7 +252,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     names='FASD',
                     hole=0.55,
                     color='FASD',
-                    color_discrete_map={
+                    color_discrete_map={ 
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
@@ -261,7 +266,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )
                 fig_fasd.update_layout(
                     title=dict(
-                        text=f'<b>FASD Status Distribution {plant  if plant else "All Plants"}</b>',
+                        text=f'<b>FASD Status Distribution {plant if plant else "All Plants"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
                         y=0.95
@@ -283,7 +288,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     text='Stock Value',
                     orientation='h',
                     color='FASD',
-                    color_discrete_map={
+                    color_discrete_map={ 
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
