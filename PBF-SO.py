@@ -373,7 +373,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     xaxis_title="Material Discipline",
                     yaxis_title="Stock Value",
                     legend_title="FASD Status",
-                    xaxis={'showgrid': False, 'tickangle': -45, 'automargin': True},
+                    xaxis={'showgrid': True, 'tickangle': -45, 'automargin': True},
                     yaxis={'gridcolor': 'rgba(235,235,235,1)', 'automargin': True},
                     plot_bgcolor='rgba(0,0,0,0)',
                     paper_bgcolor='rgba(0,0,0,0)',
