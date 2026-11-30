@@ -139,38 +139,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
         # Second divider after the toggles
         st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
-        # Inject CSS to style vertical dividers, background cards, and border surrounding each column's content for visual separation
-        st.markdown(
-            """
-            <style>
-            div[data-testid="column"]:nth-of-type(1) {
-                border: 1px solid #E5E7EB;
-                border-radius: 12px;
-                background-color: #FFFFFF;
-                padding: 15px;
-                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-            }
-            div[data-testid="column"]:nth-of-type(2) {
-                border: 1px solid #E5E7EB;
-                border-radius: 12px;
-                background-color: #FFFFFF;
-                padding: 15px;
-                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-            }
-            div[data-testid="column"]:nth-of-type(3) {
-                border: 1px solid #E5E7EB;
-                border-radius: 12px;
-                background-color: #FFFFFF;
-                padding: 15px;
-                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-            }
-            </style>
-            """,
-            unsafe_allow_html=True
-        )
-
         # Use st.columns with gap for visual separation if needed, or manual vertical lines
-        col1, col2, col3 = st.columns([1, 1, 1], gap="medium")
+        col1, col2, col3 = st.columns([1, 1, 1], gap="small")
 
         with col1:
             # Group by plant
@@ -283,7 +253,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     names='FASD',
                     hole=0.55,
                     color='FASD',
-                    color_discrete_map={
+                    color_discrete_map={ 
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
@@ -319,7 +289,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     text='Stock Value',
                     orientation='h',
                     color='FASD',
-                    color_discrete_map={
+                    color_discrete_map={ 
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
