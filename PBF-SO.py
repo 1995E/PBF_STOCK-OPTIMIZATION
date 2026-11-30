@@ -99,6 +99,30 @@ if uploaded_materials is not None and uploaded_prices is not None:
     tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
     with tab1:
+        # Group by plant to determine total_plant_val early
+        plant_stock_df = stock_greater_zero.groupby('Plant', as_index=False)['Stock Value'].sum()
+        total_plant_val = plant_stock_df['Stock Value'].sum()
+        total_plant_val_m = total_plant_val / 1e6
+
+        # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
+        st.markdown(
+            f"""
+            <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
+                <div style="
+                    background-color: #F3F4F6;
+                    padding: 15px 25px;
+                    border-radius: 8px;
+                    border-left: 5px solid #007EFF;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+                ">
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock Value</div>
+                    <div style="font-size: 1.8rem; color: #111827; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
         # Ensure uniform control bar on top to align everything horizontally
         col_toggle1, col_toggle2, col_toggle3 = st.columns([1, 1, 1])
         with col_toggle1:
@@ -118,7 +142,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
             plant_stock_df = stock_greater_zero.groupby('Plant', as_index=False)['Stock Value'].sum()
             # Sort descending from highest to lowest stock value
             plant_stock_df = plant_stock_df.sort_values(by='Stock Value', ascending=False)
-            total_plant_val = plant_stock_df['Stock Value'].sum()
             sorted_plants_list = plant_stock_df['Plant'].tolist()
 
             if chart_mode_plant:
