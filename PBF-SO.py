@@ -257,7 +257,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )
                 fig_fasd.update_layout(
                     title=dict(
-                        text=f'<b>FASD Status Distribution {plant if plant else "All plants"}</b>',
+                        text=f'<b>FASD Status Distribution {plant "Plant" if plant else "All Plants"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
                         y=0.95
