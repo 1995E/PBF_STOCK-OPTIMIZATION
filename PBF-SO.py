@@ -111,7 +111,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
                     background-color: #F3F4F6;
-                    padding: 5px 600x;
+                    padding: 5px 400x;
                     border-radius: 8px;
                     border-left: 5px solid #007EFF;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
