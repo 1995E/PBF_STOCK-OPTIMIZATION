@@ -513,7 +513,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
         col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
 
         with col_plant_chart:
-            st.subheader("Dead Stock Value per Plant")
             # Group Dead stock by Plant
             plant_dead = dead_df.groupby('Plant', as_index=False)['Stock Value'].sum()
             # Sort descending for the vertical bar chart
@@ -554,8 +553,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_plant_bar, use_container_width=True)
 
         with col_left_chart:
-            st.subheader("Dead vs. Fast, Active & Slow Stock Value")
-
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
             # Calculate stock value sum of Fast, Active, and Slow
@@ -610,8 +607,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_donut, use_container_width=True)
 
         with col_right_chart:
-            st.subheader("Dead Stock Value Distribution by Discipline")
-
             # Group Dead stock by Material discipline
             disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
             # Rank from highest to lowest stock value
