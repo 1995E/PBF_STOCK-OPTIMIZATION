@@ -265,7 +265,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     textinfo='percent+label',
                 )
                 fig_fasd.update_layout(
-                    title=dict(
+                    title=dict( 
                         text=f'<b>FASD Status Distribution {plant if plant else "All Plants"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
@@ -494,46 +494,81 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 st.markdown('</div>', unsafe_allow_html=True)
 
     with tab2:
-       
         # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
             lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
         else:
             lore_df = stock_greater_zero.copy()
-            
+
         # Ensure we have clean FASD data mapping
         if 'FASD' in lore_df.columns:
             lore_df['FASD'] = lore_df['FASD'].replace('Never been consumed', 'Dead')
-        
+
         # Filter DataFrame to show only materials with FASD status: Dead
         dead_df = lore_df[lore_df['FASD'] == 'Dead'].copy()
         # Add 'Material status' column with value 'Potential scrap'
         dead_df['Material status'] = 'Potential scrap'
-        
-        # Divide the top section into two columns
-        col_left_chart, col_right_chart = st.columns([1, 1])
-        
+
+        # Divide the top section into three columns
+        col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
+
+        with col_plant_chart:
+            st.subheader("Dead Stock Value per Plant")
+            # Group Dead stock by Plant
+            plant_dead = dead_df.groupby('Plant', as_index=False)['Stock Value'].sum()
+            # Sort descending for the vertical bar chart
+            plant_dead = plant_dead.sort_values(by='Stock Value', ascending=False)
+            
+            fig_plant_bar = px.bar(
+                plant_dead,
+                x='Plant',
+                y='Stock Value',
+                text='Stock Value',
+                color_discrete_sequence=['#FF0000']
+            )
+            fig_plant_bar.update_traces(
+                texttemplate='$%{text:,.2s}',
+                textposition='outside'
+            )
+            fig_plant_bar.update_layout(
+                xaxis_title="Plant",
+                yaxis_title="Stock Value",
+                plot_bgcolor='rgba(0,0,0,0)',
+                paper_bgcolor='rgba(0,0,0,0)',
+                xaxis=dict(automargin=True),
+                yaxis=dict(
+                    showgrid=True,
+                    gridcolor='rgba(235,235,235,1)',
+                    tickformat="$.2s",
+                    automargin=True
+                ),
+                margin=dict(t=10, b=10, l=10, r=10),
+                height=400
+            )
+            st.plotly_chart(fig_plant_bar, use_container_width=True)
+
         with col_left_chart:
-                
+            st.subheader("Dead vs. Fast, Active & Slow Stock Value")
+
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
             # Calculate stock value sum of Fast, Active, and Slow
             fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active', 'Slow'])]
             val_fas = fas_df['Stock Value'].sum()
-            
+
             # Total stock value
             val_total = val_dead + val_fas
-            
+
             # Express in millions
             val_dead_m = val_dead / 1e6
             val_fas_m = val_fas / 1e6
             val_total_m = val_total / 1e6
-            
+
             donut_data = pd.DataFrame({
                 'Status Category': ['Potential Scrap', 'Fast, Active & Slow'],
                 'Stock Value (Millions)': [val_dead_m, val_fas_m]
             })
-            
+
             fig_donut = px.pie(
                 donut_data,
                 values='Stock Value (Millions)',
@@ -551,11 +586,11 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 texttemplate='%{percent:.1%}<br>$%{value:,.2f}M'
             )
             fig_donut.update_layout(
-                    title=dict(
-                        text=f'<b>Total Potential Scrap Value</b>',
-                        font=dict(size=14, color='#1F2937'),
-                        automargin=True,
-                        y=0.95
+                title=dict(
+                    text=f'<b>Total Potential Scrap Value</b>',
+                    font=dict(size=14, color='#1F2937'),
+                    automargin=True,
+                    y=0.95
                 ),
                 showlegend=True,
                 legend=dict(orientation="h", y=-0.1, xanchor="center", x=0.5),
@@ -567,14 +602,15 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )]
             )
             st.plotly_chart(fig_donut, use_container_width=True)
-            
+
         with col_right_chart:
-            
+            st.subheader("Dead Stock Value Distribution by Discipline")
+
             # Group Dead stock by Material discipline
             disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
             # Rank from highest to lowest stock value
             disc_dead = disc_dead.sort_values(by='Stock Value', ascending=True) # Ascending true so highest bar is at the top of horizontal chart
-            
+
             fig_disc_bar = px.bar(
                 disc_dead,
                 x='Stock Value',
@@ -587,7 +623,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 texttemplate='$%{text:,.2s}',
                 textposition='auto'
             )
-           
+
             fig_disc_bar.update_layout(
                 title=dict(
                     text=f'<b>Potential Scrap Value per Discipline</b>',
@@ -610,18 +646,17 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 height=400
             )
             st.plotly_chart(fig_disc_bar, use_container_width=True)
-            
+
         # DataFrame and export control put below
         st.markdown("---")
-        #st.subheader("Dead Materials Details")
         st.dataframe(dead_df, use_container_width=True)
-        
+
         # Excel Export Flow for the final dataframe
         towrite = io.BytesIO()
         with pd.ExcelWriter(towrite, engine='openpyxl') as writer:
             dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
         towrite.seek(0)
-        
+
         st.download_button(
             label="📥 Export Potential scrap list to Excel",
             data=towrite.getvalue(),
