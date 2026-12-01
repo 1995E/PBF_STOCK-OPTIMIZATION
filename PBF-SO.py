@@ -508,7 +508,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         dead_df = lore_df[lore_df['FASD'] == 'Dead'].copy()
         # Add 'Material status' column with value 'Potential scrap'
         dead_df['Material status'] = 'Potential scrap'
-
+        val_dead = dead_df['Stock Value'].sum()
 
         # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
         st.markdown( 
@@ -521,8 +521,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     border-top: 10px solid #474747;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 ">
-                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock</div>
-                    <div style="font-size: 1.8rem; color: #007EFF; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total SCRAP</div>
+                    <div style="font-size: 1.8rem; color: #007EFF; font-weight: bold;">${val_dead:,.2f}M</div>
                 </div>
             </div>
             """,
