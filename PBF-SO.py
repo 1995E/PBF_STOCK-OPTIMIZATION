@@ -18,7 +18,7 @@ def load_data(file_path):
 st.title("Embedded Excel File Viewer")
 
 # Define the path to your Excel file
-file_path = ""C:\Users\L0473203\Downloads\MRP Review.xlsx""
+file_path = "C:\Users\L0473203\Downloads\MRP Review.xlsx"
 try:
     # Load data using the cached function
     with st.spinner("Loading cached dataset..."):
