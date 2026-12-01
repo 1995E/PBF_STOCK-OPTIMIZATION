@@ -509,9 +509,29 @@ if uploaded_materials is not None and uploaded_prices is not None:
         # Add 'Material status' column with value 'Potential scrap'
         dead_df['Material status'] = 'Potential scrap'
 
+
+        # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
+        st.markdown( 
+            f"""
+            <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
+                <div style="
+                    background-color: #ffffff;
+                    padding: 5px 1000px;
+                    border-radius: 8px;
+                    border-top: 10px solid #474747;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+                ">
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock</div>
+                    <div style="font-size: 1.8rem; color: #007EFF; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        
         # Divide the top section into three columns
         col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
-
+        
         with col_plant_chart:
             # Group Dead stock by Plant
             plant_dead = dead_df.groupby('Plant', as_index=False)['Stock Value'].sum()
