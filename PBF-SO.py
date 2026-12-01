@@ -607,7 +607,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 ),
                 yaxis=dict(automargin=True),
                 margin=dict(t=10, b=10, l=10, r=10),
-                height=350
+                height=400
             )
             st.plotly_chart(fig_disc_bar, use_container_width=True)
             
