@@ -524,7 +524,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             
             st.download_button(
                 label="📥 Export Dead Materials to Excel",
-                data=towrite,
+                data=towrite.getvalue(),
                 file_name="dead_materials_report.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
