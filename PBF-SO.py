@@ -530,7 +530,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             val_total_m = val_total / 1e6
             
             donut_data = pd.DataFrame({
-                'Status Category': ['Dead', 'Fast, Active & Slow'],
+                'Status Category': ['Potential Scrap', 'Fast, Active & Slow'],
                 'Stock Value (Millions)': [val_dead_m, val_fas_m]
             })
             
