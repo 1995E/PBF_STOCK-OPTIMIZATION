@@ -560,7 +560,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 showlegend=True,
                 legend=dict(orientation="h", y=-0.1, xanchor="center", x=0.5),
                 margin=dict(t=10, b=10, l=10, r=10),
-                height=350,
+                height=400,
                 annotations=[dict(
                     text=f"<b>Total</b><br>${val_total_m:,.2f}M",
                     x=0.5, y=0.5, font_size=16, showarrow=False, font_color='#007EFF'
