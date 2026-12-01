@@ -541,8 +541,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 hole=0.6,
                 color='Status Category',
                 color_discrete_map={
-                    'Dead': '#FF0000',
-                    'Fast, Active & Slow': '#00C1CE'
+                    'Potential Scrap': '#FF0000',
+                    'Fast, Active & Slow': '#007EFF'
                 }
             )
             # Label formatting with exactly 2 decimals in Millions
@@ -551,6 +551,13 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 texttemplate='%{percent:.1%}<br>$%{value:,.2f}M'
             )
             fig_donut.update_layout(
+                fig_fasd.update_layout(
+                    title=dict(
+                        text=f'<b>Total Potential Scrap Value</b>',
+                        font=dict(size=14, color='#1F2937'),
+                        automargin=True,
+                        y=0.95
+                ),
                 showlegend=True,
                 legend=dict(orientation="h", y=-0.1, xanchor="center", x=0.5),
                 margin=dict(t=10, b=10, l=10, r=10),
@@ -563,7 +570,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_donut, use_container_width=True)
             
         with col_right_chart:
-            st.subheader("Dead Stock Value Distribution by Discipline")
             
             # Group Dead stock by Material discipline
             disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
@@ -585,7 +591,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
            
             fig_disc_bar.update_layout(
                 title=dict(
-                    text=f'<b>"Potential Scrap Value per Discipline"</b>',
+                    text=f'<b>Potential Scrap Value per Discipline</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
