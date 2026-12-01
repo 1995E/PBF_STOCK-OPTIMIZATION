@@ -551,7 +551,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 texttemplate='%{percent:.1%}<br>$%{value:,.2f}M'
             )
             fig_donut.update_layout(
-                fig_fasd.update_layout(
                     title=dict(
                         text=f'<b>Total Potential Scrap Value</b>',
                         font=dict(size=14, color='#1F2937'),
