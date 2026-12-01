@@ -518,7 +518,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             
             # Excel Export Flow
             towrite = io.BytesIO()
-            with pd.ExcelWriter(towrite, engine='xlsxwriter') as writer:
+            with pd.ExcelWriter(towrite, engine='openpyxl') as writer:
                 dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
             towrite.seek(0)
             
