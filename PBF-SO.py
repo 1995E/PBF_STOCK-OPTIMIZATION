@@ -613,7 +613,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             
         # DataFrame and export control put below
         st.markdown("---")
-        st.subheader("Dead Materials Details")
+        #st.subheader("Dead Materials Details")
         st.dataframe(dead_df, use_container_width=True)
         
         # Excel Export Flow for the final dataframe
@@ -623,7 +623,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         towrite.seek(0)
         
         st.download_button(
-            label="📥 Export Dead Materials (Potential scrap) to Excel",
+            label="📥 Export Potential scrap list to Excel",
             data=towrite.getvalue(),
             file_name="dead_materials_potential_scrap.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
