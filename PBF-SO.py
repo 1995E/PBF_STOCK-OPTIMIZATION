@@ -46,7 +46,7 @@ st.title("Embedded SharePoint Excel File Viewer")
 
 # --- CONFIGURATION ---
 # Replace this with your SharePoint/OneDrive "Anyone with link" sharing URL
-SHAREPOINT_LINK = "https://totalworkplace.sharepoint.com/:f:/r/sites/TEPAO-B17-PBF-TRANSVERSE/FO-Common/060%20-%20PROJECTS/061%20-%20GIRASSOL%20FPSO/0617%20-%20TOPSIDE%20MAINTENANCE%20SCOPE/02%20-%20COMPLETED/ICSS_UPGRADE/ICSS_YOKOGAWA/new?d=w5984b365073a454fb0bfb4a1cf83aac1&csf=1&web=1&e=3XSXJq"
+SHAREPOINT_LINK = "https://totalworkplace.sharepoint.com/:x:/r/sites/TEPAO-B17-PBF-TRANSVERSE/FO-Common/060%20-%20PROJECTS/061%20-%20GIRASSOL%20FPSO/0617%20-%20TOPSIDE%20MAINTENANCE%20SCOPE/02%20-%20COMPLETED/ICSS_UPGRADE/ICSS_YOKOGAWA/new/MRP%20Review.xlsx?d=w50767574ce9f44fd9b793b7d85f0376a&csf=1&web=1&e=5M1aZB"
 
 try:
     # Load and cache the dataset from SharePoint
