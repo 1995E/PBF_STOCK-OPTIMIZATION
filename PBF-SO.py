@@ -17,6 +17,86 @@ plant = st.segmented_control(
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
 
+
+
+
+# Using st.cache_data to ensure the file is only downloaded and parsed once
+@st.cache_data
+def load_data_from_sharepoint(url):
+    # Option A: Direct Download Link Method
+    # Convert standard share link to direct download link if necessary
+    if "sharepoint.com" in url and "download=1" not in url:
+        # Simple heuristic to force direct download for SharePoint/OneDrive links
+        if "?" in url:
+            download_url = url + "&download=1"
+        else:
+            download_url = url + "?download=1"
+    else:
+        download_url = url
+
+    # Send request to fetch the file
+    response = requests.get(download_url)
+    response.raise_for_status() # Raise error if download fails
+    
+    # Read the bytes into Pandas as an Excel workbook
+    df = pd.read_excel(io.BytesIO(response.content))
+    return df
+
+st.title("Embedded SharePoint Excel File Viewer")
+
+# --- CONFIGURATION ---
+# Replace this with your SharePoint/OneDrive "Anyone with link" sharing URL
+SHAREPOINT_LINK = "https://totalworkplace.sharepoint.com/:f:/r/sites/TEPAO-B17-PBF-TRANSVERSE/FO-Common/060%20-%20PROJECTS/061%20-%20GIRASSOL%20FPSO/0617%20-%20TOPSIDE%20MAINTENANCE%20SCOPE/02%20-%20COMPLETED/ICSS_UPGRADE/ICSS_YOKOGAWA/new?d=w5984b365073a454fb0bfb4a1cf83aac1&csf=1&web=1&e=3XSXJq"
+
+try:
+    # Load and cache the dataset from SharePoint
+    with st.spinner("Downloading and caching Excel file from SharePoint..."):
+        df = load_data_from_sharepoint(SHAREPOINT_LINK)
+    
+    st.success("Data successfully loaded and cached from SharePoint!")
+    st.write(f"Dataframe Shape: {df.shape[0]} rows, {df.shape[1]} columns")
+    st.dataframe(df.head(100))
+
+except Exception as e:
+    st.error(f"Error fetching or parsing file: {e}")
+    st.info("Please check your SharePoint sharing link. Make sure it allows direct downloading or that the token has not expired.")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # Tab configuration
 tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
