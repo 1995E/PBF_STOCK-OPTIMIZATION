@@ -494,8 +494,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 st.markdown('</div>', unsafe_allow_html=True)
 
     with tab2:
-        st.header("LOREPSUM 1 - Dead Materials Analysis")
-        
+       
         # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
             lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
@@ -515,8 +514,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         col_left_chart, col_right_chart = st.columns([1, 1])
         
         with col_left_chart:
-            st.subheader("Dead vs. Fast, Active & Slow Stock Value")
-            
+                
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
             # Calculate stock value sum of Fast, Active, and Slow
@@ -584,7 +582,14 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 texttemplate='$%{text:,.2s}',
                 textposition='auto'
             )
+           
             fig_disc_bar.update_layout(
+                title=dict(
+                    text=f'<b>Potential Scrap Value per Discipline"}</b>',
+                    font=dict(size=14, color='#1F2937'),
+                    automargin=True,
+                    y=0.95
+                ),
                 xaxis_title="Stock Value",
                 yaxis_title="Material Discipline",
                 plot_bgcolor='rgba(0,0,0,0)',
