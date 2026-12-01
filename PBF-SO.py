@@ -585,7 +585,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
            
             fig_disc_bar.update_layout(
                 title=dict(
-                    text=f'<b>Potential Scrap Value per Discipline"}</b>',
+                    text=f'<b>"Potential Scrap Value per Discipline"</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
