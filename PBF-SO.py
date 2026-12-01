@@ -99,9 +99,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
     if 'FASD' in stock_greater_zero.columns:
         stock_greater_zero['FASD'] = stock_greater_zero['FASD'].replace('Never been consumed', 'Dead')
 
-    # Tab configuration
-    #tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
-
     with tab1:
         # Group by plant to determine total_plant_val early
         plant_stock_df = stock_greater_zero.groupby('Plant', as_index=False)['Stock Value'].sum()
