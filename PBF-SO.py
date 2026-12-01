@@ -17,6 +17,9 @@ plant = st.segmented_control(
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
 
+# Tab configuration
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
+
 # 1. FILE UPLOADERS & SETTINGS IN SIDEBAR
 with st.sidebar:
     st.header(
@@ -97,7 +100,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         stock_greater_zero['FASD'] = stock_greater_zero['FASD'].replace('Never been consumed', 'Dead')
 
     # Tab configuration
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
+    #tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
     with tab1:
         # Group by plant to determine total_plant_val early
