@@ -6,3 +6,4 @@ seaborn
 numpy
 openpyxl
 Python-IO
+requests
