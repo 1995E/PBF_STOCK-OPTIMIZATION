@@ -83,7 +83,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
     sum_su = int(gest_counts_series.get('SU', 0))
     sum_mm = int(gest_counts_series.get('MM', 0))
 
-    # Calculate the Total Stock Value for SE, SU, and MM groups in the current selection
+    # Calculate the Total Stock Value for SE, SU, and MM groups in the current selection 
     val_se = pd_v1_df[pd_v1_df['Gest_2L'] == 'SE']['Stock Value'].sum()
     val_su = pd_v1_df[pd_v1_df['Gest_2L'] == 'SU']['Stock Value'].sum()
 
