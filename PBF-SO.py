@@ -6,6 +6,37 @@ import numpy as np
 import io
 import re
 
+
+
+# Using st.cache_data to cache the Excel data loading process
+@st.cache_data
+def load_data(file_path):
+    # This function will only run once and the result will be cached
+    df = pd.read_excel(file_path)
+    return df
+
+st.title("Embedded Excel File Viewer")
+
+# Define the path to your Excel file
+file_path = ""C:\Users\L0473203\Downloads\MRP Review.xlsx""
+try:
+    # Load data using the cached function
+    with st.spinner("Loading cached dataset..."):
+        df = load_data(file_path)
+    
+    st.success("Data successfully loaded (cached)!")
+    st.write(f"Dataframe Shape: {df.shape[0]} rows, {df.shape[1]} columns")
+    
+    # Display the dataframe in the application
+    st.dataframe(df.head(100))
+except Exception as e:
+    st.error(f"Error loading file: {e}")
+
+
+
+
+
+
 st.set_page_config(
     page_title="PBF STOCK ANALYSE TOOL",
     layout="wide",
