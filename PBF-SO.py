@@ -12,66 +12,13 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-
-
-
-st.markdown("""
-<style>
-/* Segmented control container */
-div[data-baseweb="button-group"] {
-    background-color: #F8FAFC;
-    padding: 4px;
-    border-radius: 10px;
-    border: 1px solid #E5E7EB;
-}
-
-/* Buttons */
-div[data-baseweb="button-group"] button {
-    border-radius: 8px !important;
-    font-weight: 600 !important;
-    color: #374151 !important;
-}
-
-/* Selected button */
-div[data-baseweb="button-group"] button[aria-pressed="true"] {
-    background-color: #007EFF !important;
-    color: white !important;
-    border: none !important;
-}
-
-/* Hover effect */
-div[data-baseweb="button-group"] button:hover {
-    background-color: #E0F2FE !important;
-}
-</style>
-""", unsafe_allow_html=True)
-
-plant = st.segmented_control(
-    "🌍 Select Plant",
-    ["All", "GIRASSOL", "DALIA", "PAZFLOR", "CLOV"],
-    default="All"
-)
-
-
-
-
-
-
-
-
-
-
-
-
-
+# Tab configuration
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
 plant = st.segmented_control(
     "Select plant",
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
-
-# Tab configuration
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "LOREPSUM 1", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
 # 1. FILE UPLOADERS & SETTINGS IN SIDEBAR
 with st.sidebar:
