@@ -524,13 +524,19 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 x='Plant',
                 y='Stock Value',
                 text='Stock Value',
-                color_discrete_sequence=['#FF0000']
+                color_discrete_sequence=['#474747']
             )
             fig_plant_bar.update_traces(
                 texttemplate='$%{text:,.2s}',
                 textposition='outside'
             )
             fig_plant_bar.update_layout(
+                title=dict(
+                    text=f'<b>Potential Sctok Value per Plant</b>',
+                    font=dict(size=14, color='#1F2937'),
+                    automargin=True,
+                    y=0.95
+                ),
                 xaxis_title="Plant",
                 yaxis_title="Stock Value",
                 plot_bgcolor='rgba(0,0,0,0)',
