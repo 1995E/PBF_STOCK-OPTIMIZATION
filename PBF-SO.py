@@ -105,7 +105,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         total_plant_val_m = total_plant_val / 1e6
 
         # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
-        st.markdown(
+        st.markdown( 
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
@@ -228,7 +228,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         with col2:
             # Apply plant filter if one is selected and not 'All'
             if plant and plant != 'All':
-                filtered_stock_fasd = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
+                filtered_stock_fasd = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy() 
             else:
                 filtered_stock_fasd = stock_greater_zero.copy()
 
@@ -239,7 +239,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             # Group by FASD status
             fasd_stock_df = filtered_stock_fasd.groupby('FASD', as_index=False)['Stock Value'].sum()
 
-            # Define desired order: Fast, Active, Slow, Dead (from top to bottom as requested)
+            # Define desired order: Fast, Active, Slow, Dead
             fasd_order = ['Fast', 'Active', 'Slow', 'Dead']
             fasd_stock_df['FASD'] = pd.Categorical(fasd_stock_df['FASD'], categories=fasd_order, ordered=True)
             fasd_stock_df = fasd_stock_df.sort_values('FASD', ascending=True)
@@ -252,7 +252,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     names='FASD',
                     hole=0.55,
                     color='FASD',
-                    color_discrete_map={ 
+                    color_discrete_map={
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
@@ -288,7 +288,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     text='Stock Value',
                     orientation='h',
                     color='FASD',
-                    color_discrete_map={ 
+                    color_discrete_map={
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
@@ -489,7 +489,77 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     PD_V1 -> MM [color="#000000"];
                 }}
                 """
-
                 st.markdown('<div class="centered-graphviz">', unsafe_allow_html=True)
                 st.graphviz_chart(dot_code, use_container_width=True)
                 st.markdown('</div>', unsafe_allow_html=True)
+
+    with tab2:
+        st.header("LOREPSUM 1 - Dead Materials Analysis")
+        
+        # Filter base dataset considering selected plant (Plant and Segment Controls)
+        if plant and plant != 'All':
+            lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
+        else:
+            lore_df = stock_greater_zero.copy()
+            
+        # Ensure we have clean FASD data mapping
+        if 'FASD' in lore_df.columns:
+            lore_df['FASD'] = lore_df['FASD'].replace('Never been consumed', 'Dead')
+        
+        # Filter DataFrame to show only materials with FASD status: Dead
+        dead_df = lore_df[lore_df['FASD'] == 'Dead'].copy()
+        
+        # Segment Summary Layout
+        col_left, col_right = st.columns([2, 1])
+        
+        with col_left:
+            st.subheader("Materials with FASD status: Dead")
+            st.dataframe(dead_df, use_container_width=True)
+            
+            # Excel Export Flow
+            towrite = io.BytesIO()
+            with pd.ExcelWriter(towrite, engine='xlsxwriter') as writer:
+                dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
+            towrite.seek(0)
+            
+            st.download_button(
+                label="📥 Export Dead Materials to Excel",
+                data=towrite,
+                file_name="dead_materials_report.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+            
+        with col_right:
+            st.subheader("Dead vs. Fast, Active & Slow")
+            
+            # Calculate associated stock value for Dead
+            val_dead = dead_df['Stock Value'].sum()
+            
+            # Calculate stock value sum of Fast, Active, and Slow
+            fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active', 'Slow'])]
+            val_fas = fas_df['Stock Value'].sum()
+            
+            donut_data = pd.DataFrame({
+                'Status Category': ['Dead', 'Fast, Active & Slow'],
+                'Stock Value': [val_dead, val_fas]
+            })
+            
+            fig_donut = px.pie(
+                donut_data,
+                values='Stock Value',
+                names='Status Category',
+                hole=0.6,
+                color='Status Category',
+                color_discrete_map={
+                    'Dead': '#FF0000',
+                    'Fast, Active & Slow': '#00C1CE'
+                }
+            )
+            fig_donut.update_traces(textinfo='percent+value', texttemplate='%{percent:.1%}<br>$%{value:,.2f}')
+            fig_donut.update_layout(
+                showlegend=True,
+                legend=dict(orientation="h", y=-0.1, xanchor="center", x=0.5),
+                margin=dict(t=10, b=10, l=10, r=10),
+                height=350
+            )
+            st.plotly_chart(fig_donut, use_container_width=True)
