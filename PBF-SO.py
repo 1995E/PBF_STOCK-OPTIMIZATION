@@ -153,7 +153,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     plant_stock_df,
                     values='Stock Value',
                     names='Plant',
-                    hole=0.55,
+                    hole=0.4,
                     color='Plant',
                     color_discrete_map={
                         'GIRASSOL': '#dbb127',
@@ -250,7 +250,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     fasd_stock_df,
                     values='Stock Value',
                     names='FASD',
-                    hole=0.55,
+                    hole=0.4,
                     color='FASD',
                     color_discrete_map={
                         'Fast': '#BEDD00',
