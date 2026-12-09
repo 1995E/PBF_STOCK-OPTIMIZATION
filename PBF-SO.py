@@ -17,7 +17,7 @@ plant = st.segmented_control(
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
 # Tab configuration
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "POTENTIAL SCRAP", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["Stock Overview", "Potential Scrap Overview", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
 
 # 1. FILE UPLOADERS & SETTINGS IN SIDEBAR
 with st.sidebar:
