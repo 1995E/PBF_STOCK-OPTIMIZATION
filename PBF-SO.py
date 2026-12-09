@@ -492,7 +492,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 st.markdown('<div class="centered-graphviz">', unsafe_allow_html=True)
                 st.graphviz_chart(dot_code, use_container_width=True)
                 st.markdown('</div>', unsafe_allow_html=True)
-
+    st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
+    
     with tab2:
         # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
