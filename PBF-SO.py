@@ -16,8 +16,13 @@ plant = st.segmented_control(
     "Select plant",
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
-# Tab configuration
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["STOCK OVERVIEW", "POTENTIAL SCARP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"])
+
+# Dynamic Tab configuration using st.segmented_control for active tab tracking
+active_tab = st.segmented_control(
+    "Navigation Tabs",
+    ["STOCK OVERVIEW", "POTENTIAL SCARP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"],
+    default="STOCK OVERVIEW"
+)
 
 # 1. FILE UPLOADERS & SETTINGS IN SIDEBAR
 with st.sidebar:
@@ -26,8 +31,13 @@ with st.sidebar:
     )
     uploaded_materials = st.file_uploader("Material Overview per Plant (Excel)", type=["xlsx"])
     uploaded_prices = st.file_uploader("Material Overview per Price (Excel)", type=["xlsx"])
+    
+    # Conditional File Loader: Only appears when LOREPSUM 2 is the active tab
+    uploaded_bom = None
+    if active_tab == "LOREPSUM 2":
+        uploaded_bom = st.file_uploader("Impacted BOM (Excel)", type=["xlsx"])
+        
     st.markdown("---")
-
 
 if uploaded_materials is not None and uploaded_prices is not None:
     # Read DataFrames
@@ -98,14 +108,14 @@ if uploaded_materials is not None and uploaded_prices is not None:
     if 'FASD' in stock_greater_zero.columns:
         stock_greater_zero['FASD'] = stock_greater_zero['FASD'].replace('Never been consumed', 'Dead')
 
-    with tab1:
+    if active_tab == "STOCK OVERVIEW":
         # Group by plant to determine total_plant_val early
         plant_stock_df = stock_greater_zero.groupby('Plant', as_index=False)['Stock Value'].sum()
         total_plant_val = plant_stock_df['Stock Value'].sum()
         total_plant_val_m = total_plant_val / 1e6
 
         # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
-        st.markdown( 
+        st.markdown(
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
@@ -228,7 +238,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         with col2:
             # Apply plant filter if one is selected and not 'All'
             if plant and plant != 'All':
-                filtered_stock_fasd = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy() 
+                filtered_stock_fasd = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
             else:
                 filtered_stock_fasd = stock_greater_zero.copy()
 
@@ -265,7 +275,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     textinfo='percent+label',
                 )
                 fig_fasd.update_layout(
-                    title=dict( 
+                    title=dict(
                         text=f'<b>FASD Status Distribution {plant if plant else "All Plants"}</b>',
                         font=dict(size=14, color='#1F2937'),
                         automargin=True,
@@ -393,7 +403,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 )
                 st.plotly_chart(fig_disp, use_container_width=True)
             else:
-                # Render the original Graphviz flowchart with top padding adjusted to match adjacent titles baseline
+                # Render the original Graphviz flowchart
                 st.markdown(
                     "<div style='padding-top: 13px; padding-bottom: 22px;'><span style='font-family: sans-serif; font-size: 15px; font-weight: bold; color: #1F2937;'>Material Breakdown Flow</span></div>",
                     unsafe_allow_html=True
@@ -492,9 +502,9 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 st.markdown('<div class="centered-graphviz">', unsafe_allow_html=True)
                 st.graphviz_chart(dot_code, use_container_width=True)
                 st.markdown('</div>', unsafe_allow_html=True)
-    st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
-    
-    with tab2:
+        st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
+
+    elif active_tab == "POTENTIAL SCARP OVERVIEW":
         # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
             lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
@@ -510,7 +520,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         # Add 'Material status' column with value 'Potential scrap'
         dead_df['Material status'] = 'Potential scrap'
         val_dead = dead_df['Stock Value'].sum()
-        val_dead_m =val_dead/1e6
+        val_dead_m = val_dead / 1e6
 
         # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
         st.markdown( 
@@ -553,7 +563,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
             fig_plant_bar.update_layout(
                 title=dict(
-                    text=f'<b>Potential Sctok Value per Plant</b>',
+                    text=f'<b>Potential Stock Value per Plant</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
@@ -648,7 +658,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
 
             fig_disc_bar.update_layout(
-                title=dict(
+                title=dict( 
                     text=f'<b>Potential Scrap Value per Discipline</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
@@ -681,8 +691,21 @@ if uploaded_materials is not None and uploaded_prices is not None:
         towrite.seek(0)
 
         st.download_button(
-            label="📥 Export Potential scrap list to Excel",
+            label="⌃ Export Potential scrap list to Excel",
             data=towrite.getvalue(),
             file_name="dead_materials_potential_scrap.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
+    
+    elif active_tab == "LOREPSUM 2":
+        st.subheader("LOREPSUM 2 Details")
+        st.write("Please view the sidebar for 'Impacted BOM' uploader when this tab is selected.")
+        if uploaded_bom is not None:
+            st.success("Impacted BOM file successfully loaded!")
+            # Optional processing can go here
+            
+    elif active_tab == "LOREPSUM 3":
+        st.subheader("LOREPSUM 3 Details")
+        
+    elif active_tab == "LOREPSUM 4":
+        st.subheader("LOREPSUM 4 Details")
