@@ -663,7 +663,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 height=400,
                 annotations=[dict(
                     text=f"<b>Total</b><br>${val_total_m:,.2f}M",
-                    x=0.5, y=0.5, font_size=16, showarrow=False, font_color='#007EFF'
+                    x=0.5, y=0.5, font_size=16, showarrow=False, font_color='#000000'
                 )]
             )
             st.plotly_chart(fig_donut, use_container_width=True)
