@@ -540,7 +540,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     background-color: #ffffff;
                     padding: 5px 25px;
                     border-radius: 8px;
-                    border-top: 10px solid #FF0000;
+                    border-left: 10px solid #FF0000;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
@@ -557,7 +557,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     background-color: #ffffff;
                     padding: 5px 25px;
                     border-radius: 8px;
-                    border-top: 10px solid #FFD700;
+                    border-left: 10px solid #FFD700;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
@@ -650,7 +650,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
             fig_donut.update_layout(
                 title=dict(
-                    text=f'<b> Scrap Distribuition </b>',
+                    text=f'<b> Scrap and Potential Scrap Value Distribuition </b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
@@ -661,7 +661,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 height=400,
                 annotations=[dict(
                     text=f"<b>Total</b><br>${val_total_m:,.2f}M",
-                    x=0.5, y=0.5, font_size=16, showarrow=False, font_color='#007EFF'
+                    x=0.5, y=0.5, font_size=16, showarrow=True, font_color='#007EFF'
                 )]
             )
             st.plotly_chart(fig_donut, use_container_width=True)
