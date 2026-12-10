@@ -677,7 +677,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             # Rank disciplines descending based on total sum of both statuses
             disc_total_sums = combined_disc_df.groupby('Material discipline')['Stock Value'].sum().reset_index()
             # Ascending True because horizontal bars render from bottom-up; this places the highest total at the top
-            sorted_disc_dead_slow = disc_total_sums.sort_values(by='Stock Value', ascending=True)['Material discipline'].tolist()
+            sorted_disc_dead_slow = disc_total_sums.sort_values(by='Stock Value', ascending=False)['Material discipline'].tolist()
 
             fig_disc_bar = px.bar(
                 disc_dead_slow,
