@@ -500,48 +500,36 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 }}
                 """
                 st.markdown('<div class="centered-graphviz">', unsafe_allow_html=True)
-                st.graphviz_chart(dot_code, use_container_width=True)
+                st.graphviz_chart(dot_code)
                 st.markdown('</div>', unsafe_allow_html=True)
-        st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
     elif active_tab == "SCRAP OVERVIEW":
-        # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
-            lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
+            scrap_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
         else:
-            lore_df = stock_greater_zero.copy()
+            scrap_df = stock_greater_zero.copy()
 
-        # Ensure we have clean FASD data mapping
-        if 'FASD' in lore_df.columns:
-            lore_df['FASD'] = lore_df['FASD'].replace('Never been consumed', 'Dead')
+        # Separate values for Dead (Scrap) and Slow (Potential Scrap)
+        dead_stock_df = scrap_df[scrap_df['FASD'] == 'Dead']
+        slow_stock_df = scrap_df[scrap_df['FASD'] == 'Slow']
 
-        # Filter DataFrame to show only materials with FASD status: Dead
-        dead_df = lore_df[lore_df['FASD'] == 'Dead'].copy()
-        # Add 'Material status' column with value 'Potential scrap'
-        dead_df['Material status'] = 'Potential scrap'
-        val_dead = dead_df['Stock Value'].sum()
-        val_dead_m = val_dead / 1e6
+        dead_val = dead_stock_df['Stock Value'].sum()
+        slow_val = slow_stock_df['Stock Value'].sum()
 
-        # Filter DataFrame for FASD status: Slow
-        slow_df_current = lore_df[lore_df['FASD'] == 'Slow'].copy()
-        val_slow_current = slow_df_current['Stock Value'].sum()
-        val_slow_current_m = val_slow_current / 1e6
-
-        # Add KPI cards: align SCRAP and SLOW cleanly next to each other using columns
-        kpi_col1, kpi_col2 = st.columns([1, 1])
+        # 2 Key KPI cards side-by-side with customized coloring
+        kpi_col1, kpi_col2 = st.columns(2)
         with kpi_col1:
             st.markdown(
                 f"""
                 <div style="
                     background-color: #ffffff;
-                    padding: 5px 25px;
+                    padding: 15px;
                     border-radius: 8px;
                     border-top: 10px solid #FF0000;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-                    margin-bottom: 15px;
                 ">
-                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">SCRAP</div>
-                    <div style="font-size: 1.8rem; color: #FF0000; font-weight: bold;">${val_dead_m:,.2f}M</div>
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Scrap (Dead Stock)</div>
+                    <div style="font-size: 1.8rem; color: #FF0000; font-weight: bold;">${dead_val:,.2f}</div>
                 </div>
                 """,
                 unsafe_allow_html=True
@@ -551,201 +539,124 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 f"""
                 <div style="
                     background-color: #ffffff;
-                    padding: 5px 25px;
+                    padding: 15px;
                     border-radius: 8px;
                     border-top: 10px solid #FFD700;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-                    margin-bottom: 15px;
                 ">
-                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">POTENTIAL SCRAP</div>
-                    <div style="font-size: 1.8rem; color: #FFD700; font-weight: bold;">${val_slow_current_m:,.2f}M</div>
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Potential Scrap (Slow Stock)</div>
+                    <div style="font-size: 1.8rem; color: #FFD700; font-weight: bold;">${slow_val:,.2f}</div>
                 </div>
                 """,
                 unsafe_allow_html=True
             )
 
-        # Divide the top section into three columns
-        col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
+        st.markdown("<hr style='margin-top: 20px; margin-bottom: 20px;' />", unsafe_allow_html=True)
 
-        with col_plant_chart:
-            # Group both Dead and Slow stock by Plant to include in the vertical bar chart
-            combined_plants_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
-            plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
-            
-            # Sort descending for the vertical bar chart based on total sum of both statuses per plant
-            plant_total_sums = combined_plants_df.groupby('Plant')['Stock Value'].sum().reset_index()
-            sorted_plants_dead_slow = plant_total_sums.sort_values(by='Stock Value', ascending=False)['Plant'].tolist()
+        col_left_chart, col_right_chart = st.columns(2)
+        with col_left_chart:
+            # Left chart: Group by Plant
+            scrap_plant_grouped = scrap_df[scrap_df['FASD'].isin(['Dead', 'Slow'])].groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
+            # Define descending plant ordering by cumulative stock values
+            plant_totals = scrap_df[scrap_df['FASD'].isin(['Dead', 'Slow'])].groupby('Plant')['Stock Value'].sum().reset_index()
+            plant_totals = plant_totals.sort_values(by='Stock Value', ascending=False)
+            ordered_plants = plant_totals['Plant'].tolist()
 
-            fig_plant_bar = px.bar(
-                plant_dead_slow,
+            fig_scrap_plant = px.bar(
+                scrap_plant_grouped,
                 x='Plant',
                 y='Stock Value',
+                text='Stock Value',
                 color='FASD',
+                barmode='stack',
+                category_orders={
+                    "FASD": ["Dead", "Slow"],
+                    "Plant": ordered_plants
+                },
                 color_discrete_map={
                     'Dead': '#FF0000',
                     'Slow': '#FFD700'
                 },
-                category_orders={'Plant': sorted_plants_dead_slow}
+                title="Scrap and Potential Scrap Value by Plant"
             )
-            fig_plant_bar.update_traces(
-                texttemplate='$%{y:,.2s}',
-                textposition='outside'
+            fig_scrap_plant.update_traces(
+                texttemplate='$%{text:,.2s}',
+                textposition='inside',
+                insidetextanchor='middle'
             )
-            fig_plant_bar.update_layout(
-                title=dict(
-                    text=f'<b>Scrap and Potential Scrap Value by Plant</b>',
-                    font=dict(size=14, color='#1F2937'),
-                    automargin=True,
-                    y=0.95
-                ),
+            fig_scrap_plant.update_layout(
                 xaxis_title="Plant",
                 yaxis_title="Stock Value",
-                barmode='stack',
+                legend_title="FASD Status",
+                xaxis={'showgrid': False, 'automargin': True},
+                yaxis={'gridcolor': 'rgba(235,235,235,1)', 'automargin': True},
                 plot_bgcolor='rgba(0,0,0,0)',
                 paper_bgcolor='rgba(0,0,0,0)',
-                xaxis=dict(automargin=True),
-                yaxis=dict(
-                    showgrid=True,
-                    gridcolor='rgba(235,235,235,1)',
-                    tickformat="$.2s",
-                    automargin=True
-                ),
-                margin=dict(t=10, b=10, l=10, r=10),
-                height=400
+                height=450
             )
-            st.plotly_chart(fig_plant_bar, use_container_width=True)
-
-        with col_left_chart:
-            # Calculate associated stock value for Dead
-            val_dead = dead_df['Stock Value'].sum()
-            # Calculate stock value sum of Fast and Active
-            slow_df = lore_df[lore_df['FASD'].isin(['Slow'])]
-            val_slow = slow_df['Stock Value'].sum()
-
-            # Total stock value
-            val_total = val_dead + val_slow
-
-            # Express in millions
-            val_dead_m = val_dead / 1e6
-            val_slow_m = val_slow / 1e6
-            val_total_m = val_total / 1e6
-
-            donut_data = pd.DataFrame({
-                'Status Category': ['Scrap', 'Potential Scrap'],
-                'Stock Value (Millions)': [val_dead_m, val_slow_m]
-            })
-
-            fig_donut = px.pie(
-                donut_data,
-                values='Stock Value (Millions)',
-                names='Status Category',
-                hole=0.5,
-                color='Status Category',
-                color_discrete_map={
-                    'Scrap': '#FF0000',
-                    'Potential Scrap': '#FFD700',
-                }
-            )
-            # Label formatting with exactly 2 decimals in Millions
-            fig_donut.update_traces(
-                textinfo='percent+value',
-                texttemplate='%{percent:.1%}<br>$%{value:,.2f}M'
-            )
-            fig_donut.update_layout(
-                title=dict(
-                    text=f'<b> Scrap Distribuition </b>',
-                    font=dict(size=14, color='#1F2937'),
-                    automargin=True,
-                    y=0.95
-                ),
-                showlegend=True,
-                legend=dict(orientation="h", y=-0.1, xanchor="center", x=0.5),
-                margin=dict(t=10, b=10, l=10, r=10),
-                height=400,
-                annotations=[dict(
-                    text=f"<b>Total</b><br>${val_total_m:,.2f}M",
-                    x=0.5, y=0.5, font_size=16, showarrow=False, font_color='#007EFF'
-                )]
-            )
-            st.plotly_chart(fig_donut, use_container_width=True)
+            st.plotly_chart(fig_scrap_plant, use_container_width=True)
 
         with col_right_chart:
-            # Group both Dead and Slow stock by Material discipline to include in the stacked horizontal bar chart
-            combined_disc_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
-            disc_dead_slow = combined_disc_df.groupby(['Material discipline', 'FASD'], as_index=False)['Stock Value'].sum()
+            # Right chart: Group by Material discipline
+            scrap_disp_grouped = scrap_df[scrap_df['FASD'].isin(['Dead', 'Slow'])].groupby(['Material discipline', 'FASD'], as_index=False)['Stock Value'].sum()
+            # Define descending discipline ordering by cumulative stock values
+            disp_totals = scrap_df[scrap_df['FASD'].isin(['Dead', 'Slow'])].groupby('Material discipline')['Stock Value'].sum().reset_index()
+            # Sort descending: largest total stock value down to smallest
+            disp_totals = disp_totals.sort_values(by='Stock Value', ascending=False)
+            ordered_disps = disp_totals['Material discipline'].tolist()
 
-            # Rank disciplines descending based on total sum of both statuses
-            disc_total_sums = combined_disc_df.groupby('Material discipline')['Stock Value'].sum().reset_index()
-            # Ascending True because horizontal bars render from bottom-up; this places the highest total at the top
-            sorted_disc_dead_slow = disc_total_sums.sort_values(by='Stock Value', ascending=True)['Material discipline'].tolist()
+            # Note: For horizontal stacked charts, categoryarray lists categories from bottom to top. 
+            # To have the highest values at the TOP, we reverse the ordered list (lowest to highest) so that 
+            # the highest category is rendered at the top of the horizontal plot.
+            top_to_bottom_order = list(reversed(ordered_disps))
 
-            fig_disc_bar = px.bar(
-                disc_dead_slow,
+            fig_scrap_disp = px.bar(
+                scrap_disp_grouped,
                 x='Stock Value',
                 y='Material discipline',
+                text='Stock Value',
                 color='FASD',
+                barmode='stack',
+                category_orders={
+                    "FASD": ["Dead", "Slow"],
+                    "Material discipline": top_to_bottom_order
+                },
                 color_discrete_map={
                     'Dead': '#FF0000',
                     'Slow': '#FFD700'
                 },
-                category_orders={'Material discipline': sorted_disc_dead_slow},
+                title="Scrap and Potential Scrap Value by Discipline",
                 orientation='h'
             )
-            fig_disc_bar.update_traces(
-                texttemplate='$%{x:,.2s}',
-                textposition='inside'
+            fig_scrap_disp.update_traces(
+                texttemplate='$%{text:,.2s}',
+                textposition='inside',
+                insidetextanchor='middle'
             )
-
-            fig_disc_bar.update_layout(
-                title=dict(
-                    text=f'<b>Scrap and Potential Scrap Value by Discipline</b>',
-                    font=dict(size=14, color='#1F2937'),
-                    automargin=True,
-                    y=0.95
-                ),
+            fig_scrap_disp.update_layout(
                 xaxis_title="Stock Value",
                 yaxis_title="Material Discipline",
-                barmode='stack',
+                legend_title="FASD Status",
+                xaxis={'gridcolor': 'rgba(235,235,235,1)', 'automargin': True},
+                yaxis={'showgrid': False, 'automargin': True},
                 plot_bgcolor='rgba(0,0,0,0)',
                 paper_bgcolor='rgba(0,0,0,0)',
-                xaxis=dict(
-                    showgrid=True,
-                    gridcolor='rgba(235,235,235,1)',
-                    tickformat="$.2s",
-                    automargin=True
-                ),
-                yaxis=dict(automargin=True),
-                margin=dict(t=10, b=10, l=10, r=10),
-                height=400
+                height=450
             )
-            st.plotly_chart(fig_disc_bar, use_container_width=True)
-
-        # DataFrame and export control put below
-        st.markdown("---")
-        st.dataframe(dead_df, use_container_width=True)
-
-        # Excel Export Flow for the final dataframe
-        towrite = io.BytesIO()
-        with pd.ExcelWriter(towrite, engine='openpyxl') as writer:
-            dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
-        towrite.seek(0)
-
-        st.download_button( 
-            label="⌃ Export Potential scrap list to Excel",
-            data=towrite.getvalue(),
-            file_name="dead_materials_potential_scrap.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
+            st.plotly_chart(fig_scrap_disp, use_container_width=True)
 
     elif active_tab == "LOREPSUM 2":
-        st.subheader("LOREPSUM 2 Details")
-        st.write("Please view the sidebar for 'Impacted BOM' uploader when this tab is selected.")
+        st.title("LOREPSUM 2 - Impacted BOM Dashboard")
         if uploaded_bom is not None:
-            st.success("Impacted BOM file successfully loaded!")
-            # Optional processing can go here
+            bom_df = pd.read_excel(uploaded_bom)
+            st.dataframe(bom_df, use_container_width=True)
+        else:
+            st.info("Please upload an 'Impacted BOM' file in the sidebar to view this dashboard.")
 
     elif active_tab == "LOREPSUM 3":
-        st.subheader("LOREPSUM 3 Details")
+        st.title("LOREPSUM 3")
+        st.write("Tab 3 Content")
 
     elif active_tab == "LOREPSUM 4":
-        st.subheader("LOREPSUM 4 Details")
+        st.title("LOREPSUM 4")
+        st.write("Tab 4 Content")
