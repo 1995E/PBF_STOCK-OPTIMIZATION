@@ -570,7 +570,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         with col_plant_chart:
             # Group both Dead and Slow stock by Plant to include in the vertical bar chart
             combined_plants_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
-            plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
+            plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=True)['Stock Value'].sum()
             
             # Sort descending for the vertical bar chart based on total sum of both statuses per plant
             plant_total_sums = combined_plants_df.groupby('Plant')['Stock Value'].sum().reset_index()
