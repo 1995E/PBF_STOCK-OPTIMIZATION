@@ -376,10 +376,10 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     barmode='stack',
                     color='FASD',
                     color_discrete_map={
-                        'Fast': '#BEDD00',
-                        'Active': '#00C1CE',
-                        'Slow': '#FFD700',
-                        'Dead': '#b03333'
+                        'Fast': '#0CC151',
+                        'Active': '#112A9D',
+                        'Slow': '#E86F2D',
+                        'Dead': '#A91F1C'
                     }
                 )
                 fig_disp.update_traces(
