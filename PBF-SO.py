@@ -126,7 +126,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 ">
                     <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total Stock</div>
-                    <div style="font-size: 1.8rem; color: #007EFF; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
+                    <div style="font-size: 1.8rem; color: #000000; font-weight: bold;">${total_plant_val_m:,.2f}M</div>
                 </div>
             </div>
             """,
