@@ -593,7 +593,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
             fig_plant_bar.update_layout(
                 title=dict(
-                    text=f'<b>Potential & Scrap Stock Value per Plant</b>',
+                    text=f'<b>Scrap and Potential Scrap Value by Plant</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
@@ -674,12 +674,12 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
         with col_right_chart:
             # Group Dead stock by Material discipline
-            disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
+            #disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
             # Rank from highest to lowest stock value
-            disc_dead = disc_dead.sort_values(by='Stock Value', ascending=True) # Ascending true so highest bar is at the top of horizontal chart
+            #disc_dead = disc_dead.sort_values(by='Stock Value', ascending=True) # Ascending true so highest bar is at the top of horizontal chart
 
             fig_disc_bar = px.bar(
-                disc_dead,
+                plant_dead_slow,
                 x='Stock Value',
                 y='Material discipline',
                 orientation='h',
@@ -693,7 +693,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
             fig_disc_bar.update_layout(
                 title=dict(
-                    text=f'<b>Potential Scrap Value per Discipline</b>',
+                    text=f'<b>Scrap and Potential Scrap Value by Plant</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
