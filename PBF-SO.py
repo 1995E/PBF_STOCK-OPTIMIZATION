@@ -32,9 +32,9 @@ with st.sidebar:
     uploaded_materials = st.file_uploader("Material Overview per Plant (Excel)", type=["xlsx"])
     uploaded_prices = st.file_uploader("Material Overview per Price (Excel)", type=["xlsx"])
 
-    # Conditional File Loader: Only appears when LOREPSUM 2 is the active tab
+    # Conditional File Loader: Only appears when PROJECT IMPACT or LOREPSUM 2 is the active tab
     uploaded_bom = None
-    if active_tab == "LOREPSUM 2":
+    if active_tab in ["PROJECT IMPACT", "LOREPSUM 2"]:
         uploaded_bom = st.file_uploader("Impacted BOM (Excel)", type=["xlsx"])
 
     st.markdown("---")
@@ -736,10 +736,77 @@ if uploaded_materials is not None and uploaded_prices is not None:
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
 
-    elif active_tab == "LOREPSUM 2":
-        st.subheader("LOREPSUM 2 Details")
+    elif active_tab == "PROJECT IMPACT":
+        st.header("Project Impact Summary")
+        
+        # Fallback to default excel path if no uploaded file
+        target_bom = uploaded_bom if uploaded_bom is not None else "/content/Impacted_BOM.xlsx"
+        
+        try:
+            # Read sheets
+            existing_struct_df = pd.read_excel(target_bom, sheet_name="Existing_structure")
+            new_struct_df = pd.read_excel(target_bom, sheet_name="New_structure")
+            
+            # Group by unique material and get the sum of stock values
+            # We search for potential name variants of Material column
+            mat_col_exist = next((c for c in existing_struct_df.columns if "Material" in c), existing_struct_df.columns[0])
+            mat_col_new = next((c for c in new_struct_df.columns if "Material" in c), new_struct_df.columns[0])
+            
+            stock_col_exist = next((c for c in existing_struct_df.columns if "Current Stock value" in c), "Current Stock value")
+            stock_col_new = next((c for c in new_struct_df.columns if "New Stock value" in c), "New Stock value")
+            
+            # Retrieve total stock value for unique material
+            unique_exist_df = existing_struct_df.drop_duplicates(subset=[mat_col_exist])
+            unique_new_df = new_struct_df.drop_duplicates(subset=[mat_col_new])
+            
+            total_current_stock = unique_exist_df[stock_col_exist].sum()
+            total_new_stock = unique_new_df[stock_col_new].sum()
+            
+            # Plot vertical bar chart with comparison
+            plot_data = pd.DataFrame({
+                "Stock Type": ["Current Stock Value", "New Stock Value"],
+                "Total Value": [total_current_stock, total_new_stock]
+            })
+            
+            fig_impact = px.bar(
+                plot_data,
+                x="Stock Type",
+                y="Total Value",
+                text="Total Value",
+                color="Stock Type",
+                color_discrete_map={
+                    "Current Stock Value": "#474747",
+                    "New Stock Value": "#10B981"
+                }
+            )
+            fig_impact.update_traces(
+                texttemplate='$%{text:,.2f}',
+                textposition='outside'
+            )
+            fig_impact.update_layout(
+                title="<b>Stock Value Impact Comparison</b>",
+                xaxis_title="Structure state",
+                yaxis_title="Total Stock Value ($)",
+                plot_bgcolor='rgba(0,0,0,0)',
+                paper_bgcolor='rgba(0,0,0,0)',
+                yaxis=dict(
+                    showgrid=True,
+                    gridcolor='rgba(235,235,235,1)',
+                    tickformat="$.2s"
+                ),
+                margin=dict(t=50, b=50, l=10, r=10),
+                height=500
+            )
+            
+            st.plotly_chart(fig_impact, use_container_width=True)
+            
+            # Present data summary
+            col_met1, col_met2 = st.columns(2)
+            col_met1.metric("Total Current Stock Value (Unique Materials)", f"${total_current_stock:,.2f}")
+            col_met2.metric("Total New Stock Value (Unique Materials)", f"${total_new_stock:,.2f}")
+            
+        except Exception as e:
+            st.warning(f"Could not load or process the Impacted BOM sheets: {str(e)}. Please upload a valid BOM template containing 'Existing_structure' and 'New_structure' sheets.")
         
     elif active_tab == "LOREPSUM 3":
         st.subheader("LOREPSUM 3 Details")
-
-   
