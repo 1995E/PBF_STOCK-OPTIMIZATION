@@ -20,7 +20,7 @@ plant = st.segmented_control(
 # Dynamic Tab configuration using st.segmented_control for active tab tracking
 active_tab = st.segmented_control(
     "Navigation Tabs",
-    ["STOCK OVERVIEW", "POTENTIAL SCRAP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"],
+    ["STOCK OVERVIEW", "SCRAP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"],
     default="STOCK OVERVIEW"
 )
 
