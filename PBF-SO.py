@@ -722,7 +722,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 # Load sheet 'Existing_structure' and remove duplicate 'SAP reference'
                 existing_df = pd.read_excel(uploaded_bom, sheet_name="Existing_structure")
                 if "SAP reference" in existing_df.columns:
-                    existing_unique = existing_df.drop_duplicates(subset=["SAP reference"])
+                    existing_unique = existing_df.drop_duplicates(subset=["SAP"])
                 else:
                     existing_unique = existing_df.drop_duplicates()
 
