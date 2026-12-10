@@ -20,7 +20,7 @@ plant = st.segmented_control(
 # Dynamic Tab configuration using st.segmented_control for active tab tracking
 active_tab = st.segmented_control(
     "Navigation Tabs",
-    ["STOCK OVERVIEW", "SCRAP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"],
+    ["STOCK OVERVIEW", "SCRAP OVERVIEW", "PROJECT IMPACT", "LOREPSUM 3", "LOREPSUM 4"],
     default="STOCK OVERVIEW"
 )
 
@@ -266,7 +266,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
-                        'Dead': '#FF0000'
+                        'Dead': '#b03333'
                    },
                    category_orders={"FASD": fasd_order}
                 )
@@ -302,7 +302,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
-                        'Dead': '#FF0000'
+                        'Dead': '#b03333'
                    },
                    category_orders={"FASD": fasd_order}
                 )
@@ -380,7 +380,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
-                        'Dead': '#FF0000'
+                        'Dead': '#b03333'
                     }
                 )
                 fig_disp.update_traces(
@@ -542,7 +542,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     background-color: #ffffff;
                     padding: 5px 25px;
                     border-radius: 5px;
-                    border-left: 10px solid #FF0000;
+                    border-left: 10px solid #b03333;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
@@ -589,7 +589,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 y='Stock Value',
                 color='FASD',
                 color_discrete_map={
-                    'Dead': '#FF0000',
+                    'Dead': '#b03333',
                     'Slow': '#FFD700'
                 },
                 category_orders={'Plant': sorted_plants_dead_slow}
@@ -641,7 +641,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 hole=0.5,
                 color='Status Category',
                 color_discrete_map={
-                    'Scrap': '#FF0000',
+                    'Scrap': '#b03333',
                     'Potential Scrap': '#FFD700',
                 }
             )
@@ -684,7 +684,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 y='Material discipline',
                 color='FASD',
                 color_discrete_map={
-                    'Dead': '#FF0000',
+                    'Dead': '#b03333',
                     'Slow': '#FFD700'
                 },
                 category_orders={'Material discipline': sorted_disc_dead_slow},
@@ -742,5 +742,4 @@ if uploaded_materials is not None and uploaded_prices is not None:
     elif active_tab == "LOREPSUM 3":
         st.subheader("LOREPSUM 3 Details")
 
-    elif active_tab == "LOREPSUM 4":
-        st.subheader("LOREPSUM 4 Details")
+   
