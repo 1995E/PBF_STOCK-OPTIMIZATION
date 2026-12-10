@@ -17,6 +17,8 @@ plant = st.segmented_control(
     ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
 
+st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
+
 # Dynamic Tab configuration using st.segmented_control for active tab tracking
 active_tab = st.segmented_control(
     "Navigation Tabs",
