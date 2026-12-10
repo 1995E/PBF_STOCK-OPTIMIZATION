@@ -262,10 +262,10 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     hole=0.5,
                     color='FASD',
                     color_discrete_map={
-                        'Fast': '#08C85A',
-                        'Active': '#1F2AA6',
-                        'Slow': '#E9763A',
-                        'Dead': '#B21E1E'
+                        'Fast': '#0CC151',
+                        'Active': '#112A9D',
+                        'Slow': '#E86F2D',
+                        'Dead': '#A91F1C'
                    },
                    category_orders={"FASD": fasd_order}
                 )
