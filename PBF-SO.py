@@ -5,7 +5,6 @@ import plotly.express as px
 import numpy as np
 import io
 import re
-import os
 
 st.set_page_config(
     page_title="PBF STOCK ANALYSE TOOL",
@@ -19,17 +18,11 @@ plant = st.segmented_control(
 )
 
 # Dynamic Tab configuration using st.segmented_control for active tab tracking
-tab_options = ["STOCK OVERVIEW", "SCRAP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"]
 active_tab = st.segmented_control(
     "Navigation Tabs",
-    tab_options,
+    ["STOCK OVERVIEW", "SCRAP OVERVIEW", "LOREPSUM 2", "LOREPSUM 3", "LOREPSUM 4"],
     default="STOCK OVERVIEW"
 )
-
-# Workspace file paths
-default_materials_path = '/content/Material Overview per Plant.xlsx'
-default_prices_path = '/content/Material Overview per Price and Valuation Type.xlsx'
-default_bom_path = '/content/Impacted_BOM.xlsx'
 
 # 1. FILE UPLOADERS & SETTINGS IN SIDEBAR
 with st.sidebar:
@@ -46,34 +39,10 @@ with st.sidebar:
 
     st.markdown("---")
 
-# Resolve Materials file source
-materials_source = None
-if uploaded_materials is not None:
-    materials_source = uploaded_materials
-elif os.path.exists(default_materials_path):
-    materials_source = default_materials_path
-
-# Resolve Prices file source
-prices_source = None
-if uploaded_prices is not None:
-    prices_source = uploaded_prices
-elif os.path.exists(default_prices_path):
-    prices_source = default_prices_path
-
-# Resolve BOM file source
-bom_source = None
-if uploaded_bom is not None:
-    bom_source = uploaded_bom
-temp_bom_paths = [default_bom_path, '/content/Impacted_BOM.xlsx']
-for p in temp_bom_paths:
-    if os.path.exists(p):
-        bom_source = p
-        break
-
-if materials_source is not None and prices_source is not None:
+if uploaded_materials is not None and uploaded_prices is not None:
     # Read DataFrames
-    removed_materials_df = pd.read_excel(materials_source)
-    unit_price_df = pd.read_excel(prices_source)
+    removed_materials_df = pd.read_excel(uploaded_materials)
+    unit_price_df = pd.read_excel(uploaded_prices)
 
     # 2. PROCESSING INFORMATION
     filtered_unit_prices = unit_price_df[unit_price_df['Valuation Type'] == 'BLOC-17']
@@ -293,7 +262,7 @@ if materials_source is not None and prices_source is not None:
                     names='FASD',
                     hole=0.5,
                     color='FASD',
-                    color_discrete_map={ 
+                    color_discrete_map={
                         'Fast': '#BEDD00',
                         'Active': '#00C1CE',
                         'Slow': '#FFD700',
@@ -554,7 +523,7 @@ if materials_source is not None and prices_source is not None:
             ['Scrap', 'Potential scrap'],
             default=''
         )
-
+        
         # Calculate statistics
         val_dead = dead_df[dead_df['FASD'] == 'Dead']['Stock Value'].sum()
         val_dead_m = val_dead / 1e6
@@ -683,7 +652,7 @@ if materials_source is not None and prices_source is not None:
             )
             fig_donut.update_layout(
                 title=dict(
-                    text=f'<b> Scrap and Potential Scrap Value Distribution </b>',
+                    text=f'<b> Scrap and Potential Scrap Value Distribuition </b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
@@ -769,97 +738,13 @@ if materials_source is not None and prices_source is not None:
 
     elif active_tab == "LOREPSUM 2":
         st.subheader("LOREPSUM 2 Details")
-        if bom_source is not None:
-            st.success("Impacted BOM file loaded successfully!")
-
-            try:
-                # Load sheets from Impacted BOM file
-                xls_bom = pd.ExcelFile(bom_source)
-
-                if "Existing_structure" in xls_bom.sheet_names and "New_structure" in xls_bom.sheet_names:
-                    existing_struct_df = pd.read_excel(xls_bom, sheet_name="Existing_structure")
-                    new_struct_df = pd.read_excel(xls_bom, sheet_name="New_structure")
-
-                    # Step 1: Filter to get unique materials for calculation
-                    unique_existing = existing_struct_df.drop_duplicates(subset=["Material n°"]).copy() if "Material n°" in existing_struct_df.columns else existing_struct_df.copy()
-                    unique_new = new_struct_df.drop_duplicates(subset=["Material n°"]).copy() if "Material n°" in new_struct_df.columns else new_struct_df.copy()
-
-                    # Step 2: Extract Stock qty and Unit price from the main df
-                    # Create lookup dictionaries based on df for quick mapping
-                    stock_qty_map = df.groupby('Material n°')['Stock qty'].first().to_dict()
-                    unit_price_map = df.groupby('Material n°')['Unit price'].first().to_dict()
-
-                    if "Material n°" in unique_existing.columns:
-                        # Get Stock qty & Unit price from main df using unique material numbers
-                        unique_existing["Stock qty"] = unique_existing["Material n°"].map(stock_qty_map).fillna(0)
-                        unique_existing["Unit price"] = unique_existing["Material n°"].map(unit_price_map).fillna(0)
-
-                        # Current stock value calculation: Stock qty * Unit price
-                        unique_existing["Current stock value"] = unique_existing["Stock qty"] * unique_existing["Unit price"]
-
-                        # Merge calculated values back to existing_struct_df for visibility (or keep unique view only)
-                        existing_struct_df = existing_struct_df.merge(
-                            unique_existing[["Material n°", "Current stock value"]],
-                            on="Material n°",
-                            how="left"
-                        )
-
-                    st.markdown("### Existing Structure Sheet (with calculated Current Stock Value)")
-                    st.dataframe(existing_struct_df, use_container_width=True)
-
-                    st.markdown("### New Structure Sheet")
-                    st.dataframe(new_struct_df, use_container_width=True)
-
-                    # Step 3: Accumulate values for plotting
-                    total_current_value = unique_existing["Current stock value"].sum() if "Current stock value" in unique_existing.columns else 0
-                    total_new_value = 0
-
-                    if "New Stock value" in unique_new.columns:
-                        total_new_value = unique_new["New Stock value"].sum()
-                    elif "New Stock value" in new_struct_df.columns:
-                        total_new_value = new_struct_df.drop_duplicates(subset=["Material n°"])["New Stock value"].sum() if "Material n°" in new_struct_df.columns else new_struct_df["New Stock value"].sum()
-
-                    # Step 4: Plot vertical bar chart comparing Current Stock value & New Stock value
-                    comparison_df = pd.DataFrame({
-                        "Structure": ["Current Structure", "New Structure"],
-                        "Stock Value": [total_current_value, total_new_value]
-                    })
-
-                    fig_comparison = px.bar(
-                        comparison_df,
-                        x="Structure",
-                        y="Stock Value",
-                        text="Stock Value",
-                        title="Comparison of Current vs New Stock Value",
-                        color="Structure",
-                        color_discrete_map={"Current Structure": "#474747", "New Structure": "#10B981"}
-                    )
-                    fig_comparison.update_traces(
-                        texttemplate='$%{y:,.2f}',
-                        textposition='outside'
-                    )
-                    fig_comparison.update_layout(
-                        plot_bgcolor='rgba(0,0,0,0)',
-                        paper_bgcolor='rgba(0,0,0,0)',
-                        yaxis=dict(
-                            showgrid=True,
-                            gridcolor='rgba(235,235,235,1)',
-                            tickformat="$.2s"
-                        )
-                    )
-                    st.plotly_chart(fig_comparison, use_container_width=True)
-
-                else:
-                    st.error("The loaded Excel file must contain 'Existing_structure' and 'New_structure' sheets.")
-            except Exception as e:
-                st.error(f"Error processing sheets: {e}")
-        else:
-            st.info("Please load the 'Impacted BOM (Excel)' file from the sidebar to start structure comparison.")
+        st.write("Please view the sidebar for 'Impacted BOM' uploader when this tab is selected.")
+        if uploaded_bom is not None:
+            st.success("Impacted BOM file successfully loaded!")
+            # Optional processing can go here
 
     elif active_tab == "LOREPSUM 3":
         st.subheader("LOREPSUM 3 Details")
 
     elif active_tab == "LOREPSUM 4":
         st.subheader("LOREPSUM 4 Details")
-else:
-    st.info("Please load the data files from the sidebar to start analytics.")
