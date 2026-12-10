@@ -14,7 +14,7 @@ st.set_page_config(
 
 plant = st.segmented_control(
     "Select plant",
-    ["All PLANTS", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
+    ["All", 'GIRASSOL', 'DALIA', 'PAZFLOR', 'CLOV']
 )
 
 # Dynamic Tab configuration using st.segmented_control for active tab tracking
