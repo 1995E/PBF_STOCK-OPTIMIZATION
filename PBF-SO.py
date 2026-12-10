@@ -719,29 +719,34 @@ if uploaded_materials is not None and uploaded_prices is not None:
         st.subheader("PROJECT IMPACT - BOM Analysis")
         if uploaded_bom is not None:
             try:
-                # Load sheets without duplicates to aggregate totals correctly
+                # Load sheet 'Existing_structure' and remove duplicate 'SAP reference'
                 existing_df = pd.read_excel(uploaded_bom, sheet_name="Existing_structure")
+                if "SAP reference" in existing_df.columns:
+                    existing_unique = existing_df.drop_duplicates(subset=["SAP reference"])
+                else:
+                    existing_unique = existing_df.drop_duplicates()
+
+                # Load sheet 'New_structure' and remove duplicate 'New BOM'
                 new_df = pd.read_excel(uploaded_bom, sheet_name="New_structure")
+                if "New BOM" in new_df.columns:
+                    new_unique = new_df.drop_duplicates(subset=["New BOM"])
+                else:
+                    new_unique = new_df.drop_duplicates()
 
-                # Remove duplicate rows based on column values
-                existing_unique = existing_df.drop_duplicates()
-                new_unique = new_df.drop_duplicates()
-
-                # Get total stock value from the specific columns requested
                 current_stock_val = 0.0
                 new_stock_val = 0.0
 
                 if "Current Stock value" in existing_unique.columns:
                     current_stock_val = existing_unique["Current Stock value"].sum()
                 else:
-                    st.warning("Column 'Current Stock value' not found in Existing_structure sheet.")
+                    st.warning("Column 'Current Stock value' not found in Existing_structure.")
 
                 if "New Stock value" in new_unique.columns:
                     new_stock_val = new_unique["New Stock value"].sum()
                 else:
-                    st.warning("Column 'New Stock value' not found in New_structure sheet.")
+                    st.warning("Column 'New Stock value' not found in New_structure.")
 
-                # Create vertical bar chart
+                # Build comparative structure DataFrame
                 impact_data = pd.DataFrame({
                     "Structure": ["Current Stock Value", "New Stock Value"],
                     "Stock Value": [current_stock_val, new_stock_val]
@@ -763,7 +768,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     textposition="outside"
                 )
                 fig_impact.update_layout(
-                    title="<b>Comparison of BOM Stock Values</b>",
+                    title="<b>Comparison of BOM Stock Values (Unique References Only)</b>",
                     plot_bgcolor="rgba(0,0,0,0)",
                     paper_bgcolor="rgba(0,0,0,0)",
                     xaxis_title="",
@@ -777,7 +782,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     height=500
                 )
 
-                # Display Metrics and Chart
                 metric_col1, metric_col2 = st.columns(2)
                 with metric_col1:
                     st.metric("Total Current Stock Value", f"${current_stock_val:,.2f}")
@@ -786,7 +790,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
                 st.plotly_chart(fig_impact, use_container_width=True)
             except Exception as e:
-                st.error(f"An error occurred while reading the BOM file: {e}")
+                st.error(f"An error occurred while processing the BOM file: {e}")
         else:
             st.info("Please upload the 'Impacted BOM' Excel file in the sidebar to review the analysis.")
 
