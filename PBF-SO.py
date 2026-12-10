@@ -568,13 +568,14 @@ if uploaded_materials is not None and uploaded_prices is not None:
         col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
 
         with col_plant_chart:
-            # Group both Dead and Slow stock by Plant to include in the vertical bar chart
-            combined_plants_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
+            # Group both Dead and Slow stock by Plant from UNFILTERED base dataset (stock_greater_zero) 
+            # so that the plant filter does not affect the col_plant_chart
+            combined_plants_df = stock_greater_zero[stock_greater_zero['FASD'].isin(['Dead', 'Slow'])].copy()
             plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
-            
+
             # Sort descending for the vertical bar chart based on total sum of both statuses per plant
-            #plant_total_sums = combined_plants_df.groupby('Plant')['Stock Value'].sum().reset_index()
-            sorted_plants_dead_slow = plant_dead_slow.sort_values(by='Stock Value', ascending=False)['Plant'].tolist()
+            plant_total_sums = combined_plants_df.groupby('Plant')['Stock Value'].sum().reset_index()
+            sorted_plants_dead_slow = plant_total_sums.sort_values(by='Stock Value', ascending=False)['Plant'].tolist()
 
             fig_plant_bar = px.bar(
                 plant_dead_slow,
