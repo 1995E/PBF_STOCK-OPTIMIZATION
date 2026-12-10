@@ -547,7 +547,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     margin-bottom: 15px;
                 ">
                     <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">SCRAP</div>
-                    <div style="font-size: 1.8rem; color: #FF0000; font-weight: bold;">${val_dead_m:,.2f}M</div>
+                    <div style="font-size: 1.8rem; color: #b03333; font-weight: bold;">${val_dead_m:,.2f}M</div>
                 </div>
                 """,
                 unsafe_allow_html=True
