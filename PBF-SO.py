@@ -540,7 +540,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
-                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total SCRAP</div>
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">SCRAP</div>
                     <div style="font-size: 1.8rem; color: #FF0000; font-weight: bold;">${val_dead_m:,.2f}M</div>
                 </div>
                 """,
@@ -557,7 +557,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
-                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total SLOW</div>
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">POTENTIAL SCRAP</div>
                     <div style="font-size: 1.8rem; color: #FFD700; font-weight: bold;">${val_slow_current_m:,.2f}M</div>
                 </div>
                 """,
@@ -619,23 +619,23 @@ if uploaded_materials is not None and uploaded_prices is not None:
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
             # Calculate stock value sum of Fast and Active
-            fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active'])]
-            val_fas = fas_df['Stock Value'].sum()
+            #fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active'])]
+            #val_fas = fas_df['Stock Value'].sum()
             slow_df = lore_df[lore_df['FASD'].isin(['Slow'])]
             val_slow = slow_df['Stock Value'].sum()
 
             # Total stock value
-            val_total = val_dead + val_fas + val_slow
+            val_total = val_dead + val_slow
 
             # Express in millions
             val_dead_m = val_dead / 1e6
-            val_fas_m = val_fas / 1e6
+            #val_fas_m = val_fas / 1e6
             val_slow_m = val_slow / 1e6
             val_total_m = val_total / 1e6
 
             donut_data = pd.DataFrame({
-                'Status Category': ['Scrap', 'Potential Scrap', 'Fast, Active'],
-                'Stock Value (Millions)': [val_dead_m, val_slow_m, val_fas_m]
+                'Status Category': ['Scrap', 'Potential Scrap'],
+                'Stock Value (Millions)': [val_dead_m, val_slow_m]
             })
 
             fig_donut = px.pie(
@@ -647,7 +647,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 color_discrete_map={
                     'Scrap': '#FF0000',
                     'Potential Scrap': '#FFD700',
-                    'Fast, Active': '#00C1CE'
                 }
             )
             # Label formatting with exactly 2 decimals in Millions
@@ -657,7 +656,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
             fig_donut.update_layout(
                 title=dict(
-                    text=f'<b>Total Potential Scrap Value</b>',
+                    text=f'<b> Scrap Distribuition </b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
