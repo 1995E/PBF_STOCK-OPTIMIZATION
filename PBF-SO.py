@@ -674,12 +674,12 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
         with col_right_chart:
             # Group Dead stock by Material discipline
-            #disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
+            disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
             # Rank from highest to lowest stock value
-            #disc_dead = disc_dead.sort_values(by='Stock Value', ascending=True) # Ascending true so highest bar is at the top of horizontal chart
+            disc_dead = disc_dead.sort_values(by='Stock Value', ascending=True) # Ascending true so highest bar is at the top of horizontal chart
 
             fig_disc_bar = px.bar(
-                plant_dead_slow,
+                disc_dead,
                 x='Stock Value',
                 y='Material discipline',
                 orientation='h',
