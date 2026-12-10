@@ -531,6 +531,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
         val_slow_current = dead_df[dead_df['FASD'] == 'Slow']['Stock Value'].sum()
         val_slow_current_m = val_slow_current / 1e6
 
+        st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
+
         # Add KPI cards: align SCRAP and SLOW cleanly next to each other using columns
         kpi_col1, kpi_col2 = st.columns([1, 1])
         with kpi_col1:
