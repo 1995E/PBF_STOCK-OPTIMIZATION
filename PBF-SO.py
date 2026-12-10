@@ -515,16 +515,20 @@ if uploaded_materials is not None and uploaded_prices is not None:
         if 'FASD' in lore_df.columns:
             lore_df['FASD'] = lore_df['FASD'].replace('Never been consumed', 'Dead')
 
-        # Filter DataFrame to show only materials with FASD status: Dead
-        dead_df = lore_df[lore_df['FASD'] == 'Dead'].copy()
-        # Add 'Material status' column with value 'Potential scrap'
-        dead_df['Material status'] = 'Potential scrap'
-        val_dead = dead_df['Stock Value'].sum()
+        # Filter DataFrame to show materials with FASD status: Dead and Slow
+        dead_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
+        # Add 'Material status' column with updated mapping
+        dead_df['Material status'] = np.select(
+            [dead_df['FASD'] == 'Dead', dead_df['FASD'] == 'Slow'],
+            ['Scrap', 'Potential scrap'],
+            default=''
+        )
+        
+        # Calculate statistics
+        val_dead = dead_df[dead_df['FASD'] == 'Dead']['Stock Value'].sum()
         val_dead_m = val_dead / 1e6
 
-        # Filter DataFrame for FASD status: Slow
-        slow_df_current = lore_df[lore_df['FASD'] == 'Slow'].copy()
-        val_slow_current = slow_df_current['Stock Value'].sum()
+        val_slow_current = dead_df[dead_df['FASD'] == 'Slow']['Stock Value'].sum()
         val_slow_current_m = val_slow_current / 1e6
 
         # Add KPI cards: align SCRAP and SLOW cleanly next to each other using columns
@@ -568,7 +572,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
 
         with col_plant_chart:
-            # Group both Dead and Slow stock by Plant from UNFILTERED base dataset (stock_greater_zero) 
+            # Group both Dead and Slow stock by Plant from UNFILTERED base dataset (stock_greater_zero)
             # so that the plant filter does not affect the col_plant_chart
             combined_plants_df = stock_greater_zero[stock_greater_zero['FASD'].isin(['Dead', 'Slow'])].copy()
             plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
@@ -617,23 +621,15 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_plant_bar, use_container_width=True)
 
         with col_left_chart:
-            # Calculate associated stock value for Dead
-            val_dead = dead_df['Stock Value'].sum()
-            # Calculate stock value sum of Fast and Active
-            slow_df = lore_df[lore_df['FASD'].isin(['Slow'])]
-            val_slow = slow_df['Stock Value'].sum()
-
             # Total stock value
-            val_total = val_dead + val_slow
+            val_total = val_dead + val_slow_current
 
             # Express in millions
-            val_dead_m = val_dead / 1e6
-            val_slow_m = val_slow / 1e6
             val_total_m = val_total / 1e6
 
             donut_data = pd.DataFrame({
                 'Status Category': ['Scrap', 'Potential Scrap'],
-                'Stock Value (Millions)': [val_dead_m, val_slow_m]
+                'Stock Value (Millions)': [val_dead_m, val_slow_current_m]
             })
 
             fig_donut = px.pie(
@@ -731,7 +727,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
         towrite.seek(0)
 
-        st.download_button( 
+        st.download_button(
             label="⌃ Export Potential scrap list to Excel",
             data=towrite.getvalue(),
             file_name="dead_materials_potential_scrap.xlsx",
