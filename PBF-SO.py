@@ -115,7 +115,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         total_plant_val_m = total_plant_val / 1e6
 
         # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
-        st.markdown( 
+        st.markdown(
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
@@ -310,7 +310,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     texttemplate='$%{text:,.2s}',
                     textposition='auto',
                 )
-                fig_fasd.update_layout( 
+                fig_fasd.update_layout(
                     title=dict(
                         text=f'<b>FASD Status {plant if plant else "All Plant"}</b>',
                         font=dict(size=14, color='#1F2937'),
@@ -619,8 +619,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
             # Calculate stock value sum of Fast and Active
-            #fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active'])]
-            #val_fas = fas_df['Stock Value'].sum()
             slow_df = lore_df[lore_df['FASD'].isin(['Slow'])]
             val_slow = slow_df['Stock Value'].sum()
 
@@ -629,7 +627,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
             # Express in millions
             val_dead_m = val_dead / 1e6
-            #val_fas_m = val_fas / 1e6
             val_slow_m = val_slow / 1e6
             val_total_m = val_total / 1e6
 
@@ -673,33 +670,42 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_donut, use_container_width=True)
 
         with col_right_chart:
-            # Group Dead stock by Material discipline
-            disc_dead = dead_df.groupby('Material discipline', as_index=False)['Stock Value'].sum()
-            # Rank from highest to lowest stock value
-            disc_dead = disc_dead.sort_values(by='Stock Value', ascending=True) # Ascending true so highest bar is at the top of horizontal chart
+            # Group both Dead and Slow stock by Material discipline to include in the stacked horizontal bar chart
+            combined_disc_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
+            disc_dead_slow = combined_disc_df.groupby(['Material discipline', 'FASD'], as_index=False)['Stock Value'].sum()
+
+            # Rank disciplines descending based on total sum of both statuses
+            disc_total_sums = combined_disc_df.groupby('Material discipline')['Stock Value'].sum().reset_index()
+            # Ascending True because horizontal bars render from bottom-up; this places the highest total at the top
+            sorted_disc_dead_slow = disc_total_sums.sort_values(by='Stock Value', ascending=True)['Material discipline'].tolist()
 
             fig_disc_bar = px.bar(
-                disc_dead,
+                disc_dead_slow,
                 x='Stock Value',
                 y='Material discipline',
-                orientation='h',
-                text='Stock Value',
-                color_discrete_sequence=['#FF0000']
+                color='FASD',
+                color_discrete_map={
+                    'Dead': '#FF0000',
+                    'Slow': '#FFD700'
+                },
+                category_orders={'Material discipline': sorted_disc_dead_slow},
+                orientation='h'
             )
             fig_disc_bar.update_traces(
-                texttemplate='$%{text:,.2s}',
-                textposition='auto'
+                texttemplate='$%{x:,.2s}',
+                textposition='inside'
             )
 
             fig_disc_bar.update_layout(
                 title=dict(
-                    text=f'<b>Scrap and Potential Scrap Value by Plant</b>',
+                    text=f'<b>Scrap and Potential Scrap Value by Discipline</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
                 ),
                 xaxis_title="Stock Value",
                 yaxis_title="Material Discipline",
+                barmode='stack',
                 plot_bgcolor='rgba(0,0,0,0)',
                 paper_bgcolor='rgba(0,0,0,0)',
                 xaxis=dict(
