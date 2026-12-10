@@ -535,7 +535,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     background-color: #ffffff;
                     padding: 5px 25px;
                     border-radius: 5px;
-                    border-left: 10px solid #b03333;
+                    border-left: 10px solid #A91F1C;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
@@ -552,7 +552,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     background-color: #ffffff;
                     padding: 5px 25px;
                     border-radius: 5px;
-                    border-left: 10px solid #FFD700;
+                    border-left: 10px solid #E86F2D;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                     margin-bottom: 15px;
                 ">
@@ -578,8 +578,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 y='Stock Value',
                 color='FASD',
                 color_discrete_map={
-                    'Dead': '#b03333',
-                    'Slow': '#FFD700'
+                    'Dead': '#A91F1C',
+                    'Slow': '#E86F2D'
                 },
                 category_orders={'Plant': sorted_plants_dead_slow}
             )
@@ -627,8 +627,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 hole=0.5,
                 color='Status Category',
                 color_discrete_map={
-                    'Scrap': '#b03333',
-                    'Potential Scrap': '#FFD700',
+                    'Scrap': '#A91F1C',
+                    'Potential Scrap': '#E86F2D',
                 }
             )
             fig_donut.update_traces(
@@ -666,8 +666,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 y='Material discipline',
                 color='FASD',
                 color_discrete_map={
-                    'Dead': '#b03333',
-                    'Slow': '#FFD700'
+                    'Dead': '#A91F1C',
+                    'Slow': '#E86F2D'
                 },
                 category_orders={'Material discipline': sorted_disc_dead_slow},
                 orientation='h'
