@@ -504,7 +504,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 st.markdown('</div>', unsafe_allow_html=True)
         st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
-    elif active_tab == "POTENTIAL SCARP OVERVIEW":
+    elif active_tab == "SCRAP OVERVIEW":
         # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
             lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
@@ -588,20 +588,23 @@ if uploaded_materials is not None and uploaded_prices is not None:
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
             # Calculate stock value sum of Fast, Active, and Slow
-            fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active', 'Slow'])]
+            fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active'])]
             val_fas = fas_df['Stock Value'].sum()
+            slow_df = lore_df[lore_df['FASD'].isin(['Slow'])]
+            val_slow = slow_df['Stock Value'].sum()
 
             # Total stock value
-            val_total = val_dead + val_fas
+            val_total = val_dead + val_fas + val_slow
 
             # Express in millions
             val_dead_m = val_dead / 1e6
             val_fas_m = val_fas / 1e6
+            val_slow_m = val_slow / 1e6
             val_total_m = val_total / 1e6
 
             donut_data = pd.DataFrame({
-                'Status Category': ['Potential Scrap', 'Fast, Active & Slow'],
-                'Stock Value (Millions)': [val_dead_m, val_fas_m]
+                'Status Category': ['Scrap', 'Potential Scrap', 'Fast, Active'],
+                'Stock Value (Millions)': [val_dead_m, val_fas_m, val_slow_m]
             })
 
             fig_donut = px.pie(
@@ -611,7 +614,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 hole=0.5,
                 color='Status Category',
                 color_discrete_map={
-                    'Potential Scrap': '#FF0000',
+                    'Scrap': '#FF0000',
+                    'Potential Scrap': '#FFD700',
                     'Fast, Active & Slow': '#007EFF'
                 }
             )
