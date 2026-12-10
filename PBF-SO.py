@@ -31,12 +31,12 @@ with st.sidebar:
     )
     uploaded_materials = st.file_uploader("Material Overview per Plant (Excel)", type=["xlsx"])
     uploaded_prices = st.file_uploader("Material Overview per Price (Excel)", type=["xlsx"])
-    
+
     # Conditional File Loader: Only appears when LOREPSUM 2 is the active tab
     uploaded_bom = None
     if active_tab == "LOREPSUM 2":
         uploaded_bom = st.file_uploader("Impacted BOM (Excel)", type=["xlsx"])
-        
+
     st.markdown("---")
 
 if uploaded_materials is not None and uploaded_prices is not None:
@@ -115,7 +115,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         total_plant_val_m = total_plant_val / 1e6
 
         # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
-        st.markdown(
+        st.markdown( 
             f"""
             <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
                 <div style="
@@ -310,7 +310,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     texttemplate='$%{text:,.2s}',
                     textposition='auto',
                 )
-                fig_fasd.update_layout(
+                fig_fasd.update_layout( 
                     title=dict(
                         text=f'<b>FASD Status {plant if plant else "All Plant"}</b>',
                         font=dict(size=14, color='#1F2937'),
@@ -522,54 +522,85 @@ if uploaded_materials is not None and uploaded_prices is not None:
         val_dead = dead_df['Stock Value'].sum()
         val_dead_m = val_dead / 1e6
 
-        # Add a KPI card to show "total_plant_val" with 2 decimals in Million aligned to the left, before the toggles
-        st.markdown( 
-            f"""
-            <div style="display: flex; justify-content: flex-start; margin-top: 5px; margin-bottom: 15px;">
+        # Filter DataFrame for FASD status: Slow
+        slow_df_current = lore_df[lore_df['FASD'] == 'Slow'].copy()
+        val_slow_current = slow_df_current['Stock Value'].sum()
+        val_slow_current_m = val_slow_current / 1e6
+
+        # Add KPI cards: align SCRAP and SLOW cleanly next to each other using columns
+        kpi_col1, kpi_col2 = st.columns([1, 1])
+        with kpi_col1:
+            st.markdown(
+                f"""
                 <div style="
                     background-color: #ffffff;
-                    padding: 5px 100px;
+                    padding: 5px 25px;
                     border-radius: 8px;
-                    border-top: 10px solid #474747;
+                    border-top: 10px solid #FF0000;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+                    margin-bottom: 15px;
                 ">
                     <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total SCRAP</div>
-                    <div style="font-size: 1.8rem; color: #007EFF; font-weight: bold;">${val_dead_m:,.2f}M</div>
+                    <div style="font-size: 1.8rem; color: #FF0000; font-weight: bold;">${val_dead_m:,.2f}M</div>
                 </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        
+                """,
+                unsafe_allow_html=True
+            )
+        with kpi_col2:
+            st.markdown(
+                f"""
+                <div style="
+                    background-color: #ffffff;
+                    padding: 5px 25px;
+                    border-radius: 8px;
+                    border-top: 10px solid #FFD700;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+                    margin-bottom: 15px;
+                ">
+                    <div style="font-size: 0.85rem; color: #4B5563; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">Total SLOW</div>
+                    <div style="font-size: 1.8rem; color: #FFD700; font-weight: bold;">${val_slow_current_m:,.2f}M</div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
         # Divide the top section into three columns
         col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
-        
+
         with col_plant_chart:
-            # Group Dead stock by Plant
-            plant_dead = dead_df.groupby('Plant', as_index=False)['Stock Value'].sum()
-            # Sort descending for the vertical bar chart
-            plant_dead = plant_dead.sort_values(by='Stock Value', ascending=False)
+            # Group both Dead and Slow stock by Plant to include in the vertical bar chart
+            combined_plants_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
+            plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
             
+            # Sort descending for the vertical bar chart based on total sum of both statuses per plant
+            plant_total_sums = combined_plants_df.groupby('Plant')['Stock Value'].sum().reset_index()
+            sorted_plants_dead_slow = plant_total_sums.sort_values(by='Stock Value', ascending=False)['Plant'].tolist()
+
             fig_plant_bar = px.bar(
-                plant_dead,
+                plant_dead_slow,
                 x='Plant',
                 y='Stock Value',
-                text='Stock Value',
-                color_discrete_sequence=['#474747']
+                color='FASD',
+                color_discrete_map={
+                    'Dead': '#FF0000',
+                    'Slow': '#FFD700'
+                },
+                category_orders={'Plant': sorted_plants_dead_slow}
             )
             fig_plant_bar.update_traces(
-                texttemplate='$%{text:,.2s}',
+                texttemplate='$%{y:,.2s}',
                 textposition='outside'
             )
             fig_plant_bar.update_layout(
                 title=dict(
-                    text=f'<b>Potential Stock Value per Plant</b>',
+                    text=f'<b>Potential & Scrap Stock Value per Plant</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
                     y=0.95
                 ),
                 xaxis_title="Plant",
                 yaxis_title="Stock Value",
+                barmode='stack',
                 plot_bgcolor='rgba(0,0,0,0)',
                 paper_bgcolor='rgba(0,0,0,0)',
                 xaxis=dict(automargin=True),
@@ -587,7 +618,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         with col_left_chart:
             # Calculate associated stock value for Dead
             val_dead = dead_df['Stock Value'].sum()
-            # Calculate stock value sum of Fast, Active, and Slow
+            # Calculate stock value sum of Fast and Active
             fas_df = lore_df[lore_df['FASD'].isin(['Fast', 'Active'])]
             val_fas = fas_df['Stock Value'].sum()
             slow_df = lore_df[lore_df['FASD'].isin(['Slow'])]
@@ -604,7 +635,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
             donut_data = pd.DataFrame({
                 'Status Category': ['Scrap', 'Potential Scrap', 'Fast, Active'],
-                'Stock Value (Millions)': [val_dead_m, val_fas_m, val_slow_m]
+                'Stock Value (Millions)': [val_dead_m, val_slow_m, val_fas_m]
             })
 
             fig_donut = px.pie(
@@ -662,7 +693,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
 
             fig_disc_bar.update_layout(
-                title=dict( 
+                title=dict(
                     text=f'<b>Potential Scrap Value per Discipline</b>',
                     font=dict(size=14, color='#1F2937'),
                     automargin=True,
@@ -694,22 +725,22 @@ if uploaded_materials is not None and uploaded_prices is not None:
             dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
         towrite.seek(0)
 
-        st.download_button(
+        st.download_button( 
             label="⌃ Export Potential scrap list to Excel",
             data=towrite.getvalue(),
             file_name="dead_materials_potential_scrap.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
-    
+
     elif active_tab == "LOREPSUM 2":
         st.subheader("LOREPSUM 2 Details")
         st.write("Please view the sidebar for 'Impacted BOM' uploader when this tab is selected.")
         if uploaded_bom is not None:
             st.success("Impacted BOM file successfully loaded!")
             # Optional processing can go here
-            
+
     elif active_tab == "LOREPSUM 3":
         st.subheader("LOREPSUM 3 Details")
-        
+
     elif active_tab == "LOREPSUM 4":
         st.subheader("LOREPSUM 4 Details")
