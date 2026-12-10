@@ -684,8 +684,8 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 y='Material discipline',
                 color='FASD',
                 color_discrete_map={
-                    'Dead': '#FF0000',
-                    'Slow': '#FFD700'
+                    'Scrap': '#FF0000',
+                    'Potential scrap': '#FFD700'
                 },
                 category_orders={'Material discipline': sorted_disc_dead_slow},
                 orientation='h'
