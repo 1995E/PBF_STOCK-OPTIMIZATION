@@ -616,7 +616,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 color_discrete_map={
                     'Scrap': '#FF0000',
                     'Potential Scrap': '#FFD700',
-                    'Fast, Active & Slow': '#007EFF'
+                    'Fast, Active & Slow': '#00C1CE'
                 }
             )
             # Label formatting with exactly 2 decimals in Millions
