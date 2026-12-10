@@ -25,16 +25,16 @@ active_tab = st.segmented_control(
 )
 
 # 1. FILE UPLOADERS & SETTINGS IN SIDEBAR
-with st.sidebar:
+with st.sidebar: 
     st.header(
         "Data Source Configuration"
     )
     uploaded_materials = st.file_uploader("Material Overview per Plant (Excel)", type=["xlsx"])
     uploaded_prices = st.file_uploader("Material Overview per Price (Excel)", type=["xlsx"])
 
-    # Conditional File Loader: Only appears when PROJECT IMPACT or LOREPSUM 2 is the active tab
+    # Conditional File Loader: Only appears when PROJECT IMPACT is the active tab
     uploaded_bom = None
-    if active_tab in ["PROJECT IMPACT", "LOREPSUM 2"]:
+    if active_tab == "PROJECT IMPACT":
         uploaded_bom = st.file_uploader("Impacted BOM (Excel)", type=["xlsx"])
 
     st.markdown("---")
@@ -96,7 +96,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
     # Calculate the Total Stock Value for SE, SU, and MM groups in the current selection
     val_se = pd_v1_df[pd_v1_df['Gest_2L'] == 'SE']['Stock Value'].sum()
     val_su = pd_v1_df[pd_v1_df['Gest_2L'] == 'SU']['Stock Value'].sum()
-
     val_mm = pd_v1_df[pd_v1_df['Gest_2L'] == 'MM']['Stock Value'].sum()
 
     # Prepare stock overview data
@@ -497,7 +496,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     PD_V1 -> SE [color="#000000"];
                     PD_V1 -> SU [color="#000000"];
                     PD_V1 -> MM [color="#000000"];
-                }}
+                }} 
                 """
                 st.markdown('<div class="centered-graphviz">', unsafe_allow_html=True)
                 st.graphviz_chart(dot_code, use_container_width=True)
@@ -505,26 +504,21 @@ if uploaded_materials is not None and uploaded_prices is not None:
         st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
     elif active_tab == "SCRAP OVERVIEW":
-        # Filter base dataset considering selected plant (Plant and Segment Controls)
         if plant and plant != 'All':
             lore_df = stock_greater_zero[stock_greater_zero['Plant'] == plant].copy()
         else:
             lore_df = stock_greater_zero.copy()
 
-        # Ensure we have clean FASD data mapping
         if 'FASD' in lore_df.columns:
             lore_df['FASD'] = lore_df['FASD'].replace('Never been consumed', 'Dead')
 
-        # Filter DataFrame to show materials with FASD status: Dead and Slow
         dead_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
-        # Add 'Material status' column with updated mapping
         dead_df['Material status'] = np.select(
             [dead_df['FASD'] == 'Dead', dead_df['FASD'] == 'Slow'],
             ['Scrap', 'Potential scrap'],
             default=''
         )
         
-        # Calculate statistics
         val_dead = dead_df[dead_df['FASD'] == 'Dead']['Stock Value'].sum()
         val_dead_m = val_dead / 1e6
 
@@ -533,7 +527,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
 
         st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px;' />", unsafe_allow_html=True)
 
-        # Add KPI cards: align SCRAP and SLOW cleanly next to each other using columns
         kpi_col1, kpi_col2 = st.columns([1, 1])
         with kpi_col1:
             st.markdown(
@@ -570,16 +563,12 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 unsafe_allow_html=True
             )
 
-        # Divide the top section into three columns
         col_plant_chart, col_left_chart, col_right_chart = st.columns([1, 1, 1])
 
         with col_plant_chart:
-            # Group both Dead and Slow stock by Plant from UNFILTERED base dataset (stock_greater_zero)
-            # so that the plant filter does not affect the col_plant_chart
             combined_plants_df = stock_greater_zero[stock_greater_zero['FASD'].isin(['Dead', 'Slow'])].copy()
             plant_dead_slow = combined_plants_df.groupby(['Plant', 'FASD'], as_index=False)['Stock Value'].sum()
 
-            # Sort descending for the vertical bar chart based on total sum of both statuses per plant
             plant_total_sums = combined_plants_df.groupby('Plant')['Stock Value'].sum().reset_index()
             sorted_plants_dead_slow = plant_total_sums.sort_values(by='Stock Value', ascending=False)['Plant'].tolist()
 
@@ -623,10 +612,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_plant_bar, use_container_width=True)
 
         with col_left_chart:
-            # Total stock value
             val_total = val_dead + val_slow_current
-
-            # Express in millions
             val_total_m = val_total / 1e6
 
             donut_data = pd.DataFrame({
@@ -645,7 +631,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
                     'Potential Scrap': '#FFD700',
                 }
             )
-            # Label formatting with exactly 2 decimals in Millions
             fig_donut.update_traces(
                 textinfo='percent+value',
                 texttemplate='%{percent:.1%}<br>$%{value:,.2f}M'
@@ -669,13 +654,10 @@ if uploaded_materials is not None and uploaded_prices is not None:
             st.plotly_chart(fig_donut, use_container_width=True)
 
         with col_right_chart:
-            # Group both Dead and Slow stock by Material discipline to include in the stacked horizontal bar chart
             combined_disc_df = lore_df[lore_df['FASD'].isin(['Dead', 'Slow'])].copy()
             disc_dead_slow = combined_disc_df.groupby(['Material discipline', 'FASD'], as_index=False)['Stock Value'].sum()
 
-            # Rank disciplines descending based on total sum of both statuses
             disc_total_sums = combined_disc_df.groupby('Material discipline')['Stock Value'].sum().reset_index()
-            # Ascending True because horizontal bars render from bottom-up; this places the highest total at the top
             sorted_disc_dead_slow = disc_total_sums.sort_values(by='Stock Value', ascending=False)['Material discipline'].tolist()
 
             fig_disc_bar = px.bar(
@@ -694,7 +676,6 @@ if uploaded_materials is not None and uploaded_prices is not None:
                 texttemplate='$%{x:,.2s}',
                 textposition='inside'
             )
-
             fig_disc_bar.update_layout(
                 title=dict(
                     text=f'<b>Scrap and Potential Scrap Value by Discipline</b>',
@@ -719,17 +700,15 @@ if uploaded_materials is not None and uploaded_prices is not None:
             )
             st.plotly_chart(fig_disc_bar, use_container_width=True)
 
-        # DataFrame and export control put below
         st.markdown("---")
         st.dataframe(dead_df, use_container_width=True)
 
-        # Excel Export Flow for the final dataframe
         towrite = io.BytesIO()
         with pd.ExcelWriter(towrite, engine='openpyxl') as writer:
             dead_df.to_excel(writer, index=False, sheet_name='Dead Materials')
         towrite.seek(0)
 
-        st.download_button(
+        st.download_button( 
             label="⌃ Export Potential scrap list to Excel",
             data=towrite.getvalue(),
             file_name="dead_materials_potential_scrap.xlsx",
@@ -737,76 +716,82 @@ if uploaded_materials is not None and uploaded_prices is not None:
         )
 
     elif active_tab == "PROJECT IMPACT":
-        st.header("Project Impact Summary")
-        
-        # Fallback to default excel path if no uploaded file
-        target_bom = uploaded_bom if uploaded_bom is not None else "/content/Impacted_BOM.xlsx"
-        
-        try:
-            # Read sheets
-            existing_struct_df = pd.read_excel(target_bom, sheet_name="Existing_structure")
-            new_struct_df = pd.read_excel(target_bom, sheet_name="New_structure")
-            
-            # Group by unique material and get the sum of stock values
-            # We search for potential name variants of Material column
-            mat_col_exist = next((c for c in existing_struct_df.columns if "Material" in c), existing_struct_df.columns[0])
-            mat_col_new = next((c for c in new_struct_df.columns if "Material" in c), new_struct_df.columns[0])
-            
-            stock_col_exist = next((c for c in existing_struct_df.columns if "Current Stock value" in c), "Current Stock value")
-            stock_col_new = next((c for c in new_struct_df.columns if "New Stock value" in c), "New Stock value")
-            
-            # Retrieve total stock value for unique material
-            unique_exist_df = existing_struct_df.drop_duplicates(subset=[mat_col_exist])
-            unique_new_df = new_struct_df.drop_duplicates(subset=[mat_col_new])
-            
-            total_current_stock = unique_exist_df[stock_col_exist].sum()
-            total_new_stock = unique_new_df[stock_col_new].sum()
-            
-            # Plot vertical bar chart with comparison
-            plot_data = pd.DataFrame({
-                "Stock Type": ["Current Stock Value", "New Stock Value"],
-                "Total Value": [total_current_stock, total_new_stock]
-            })
-            
-            fig_impact = px.bar(
-                plot_data,
-                x="Stock Type",
-                y="Total Value",
-                text="Total Value",
-                color="Stock Type",
-                color_discrete_map={
-                    "Current Stock Value": "#474747",
-                    "New Stock Value": "#10B981"
-                }
-            )
-            fig_impact.update_traces(
-                texttemplate='$%{text:,.2f}',
-                textposition='outside'
-            )
-            fig_impact.update_layout(
-                title="<b>Stock Value Impact Comparison</b>",
-                xaxis_title="Structure state",
-                yaxis_title="Total Stock Value ($)",
-                plot_bgcolor='rgba(0,0,0,0)',
-                paper_bgcolor='rgba(0,0,0,0)',
-                yaxis=dict(
-                    showgrid=True,
-                    gridcolor='rgba(235,235,235,1)',
-                    tickformat="$.2s"
-                ),
-                margin=dict(t=50, b=50, l=10, r=10),
-                height=500
-            )
-            
-            st.plotly_chart(fig_impact, use_container_width=True)
-            
-            # Present data summary
-            col_met1, col_met2 = st.columns(2)
-            col_met1.metric("Total Current Stock Value (Unique Materials)", f"${total_current_stock:,.2f}")
-            col_met2.metric("Total New Stock Value (Unique Materials)", f"${total_new_stock:,.2f}")
-            
-        except Exception as e:
-            st.warning(f"Could not load or process the Impacted BOM sheets: {str(e)}. Please upload a valid BOM template containing 'Existing_structure' and 'New_structure' sheets.")
-        
+        st.subheader("PROJECT IMPACT - BOM Analysis")
+        if uploaded_bom is not None:
+            try:
+                # Load sheets without duplicates to aggregate totals correctly
+                existing_df = pd.read_excel(uploaded_bom, sheet_name="Existing_structure")
+                new_df = pd.read_excel(uploaded_bom, sheet_name="New_structure")
+
+                # Remove duplicate rows based on column values
+                existing_unique = existing_df.drop_duplicates()
+                new_unique = new_df.drop_duplicates()
+
+                # Get total stock value from the specific columns requested
+                current_stock_val = 0.0
+                new_stock_val = 0.0
+
+                if "Current Stock value" in existing_unique.columns:
+                    current_stock_val = existing_unique["Current Stock value"].sum()
+                else:
+                    st.warning("Column 'Current Stock value' not found in Existing_structure sheet.")
+
+                if "New Stock value" in new_unique.columns:
+                    new_stock_val = new_unique["New Stock value"].sum()
+                else:
+                    st.warning("Column 'New Stock value' not found in New_structure sheet.")
+
+                # Create vertical bar chart
+                impact_data = pd.DataFrame({
+                    "Structure": ["Current Stock Value", "New Stock Value"],
+                    "Stock Value": [current_stock_val, new_stock_val]
+                })
+
+                fig_impact = px.bar(
+                    impact_data,
+                    x="Structure",
+                    y="Stock Value",
+                    text="Stock Value",
+                    color="Structure",
+                    color_discrete_map={
+                        "Current Stock Value": "#474747",
+                        "New Stock Value": "#10B981"
+                    }
+                )
+                fig_impact.update_traces(
+                    texttemplate="$%{y:,.2f}",
+                    textposition="outside"
+                )
+                fig_impact.update_layout(
+                    title="<b>Comparison of BOM Stock Values</b>",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    xaxis_title="",
+                    yaxis_title="Total Stock Value",
+                    yaxis=dict(
+                        showgrid=True,
+                        gridcolor="rgba(235,235,235,1)",
+                        tickformat="$.2s"
+                    ),
+                    margin=dict(t=50, b=50, l=50, r=50),
+                    height=500
+                )
+
+                # Display Metrics and Chart
+                metric_col1, metric_col2 = st.columns(2)
+                with metric_col1:
+                    st.metric("Total Current Stock Value", f"${current_stock_val:,.2f}")
+                with metric_col2:
+                    st.metric("Total New Stock Value", f"${new_stock_val:,.2f}", delta=f"${new_stock_val - current_stock_val:,.2f}", delta_color="inverse")
+
+                st.plotly_chart(fig_impact, use_container_width=True)
+            except Exception as e:
+                st.error(f"An error occurred while reading the BOM file: {e}")
+        else:
+            st.info("Please upload the 'Impacted BOM' Excel file in the sidebar to review the analysis.")
+
     elif active_tab == "LOREPSUM 3":
         st.subheader("LOREPSUM 3 Details")
+        
+    elif active_tab == "LOREPSUM 4":
+        st.subheader("LOREPSUM 4")
