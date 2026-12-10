@@ -737,14 +737,7 @@ if uploaded_materials is not None and uploaded_prices is not None:
         )
 
     elif active_tab == "LOREPSUM 2":
-        st.subheader("LOREPSUM 2 Details")
-        st.write("Please view the sidebar for 'Impacted BOM' uploader when this tab is selected.")
-        if uploaded_bom is not None:
-            st.success("Impacted BOM file successfully loaded!")
-            # Optional processing can go here
-
     elif active_tab == "LOREPSUM 3":
         st.subheader("LOREPSUM 3 Details")
-
     elif active_tab == "LOREPSUM 4":
         st.subheader("LOREPSUM 4 Details")
