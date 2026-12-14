@@ -1,8 +1,6 @@
 import streamlit as st
 import pandas as pd
-
 from sqlalchemy import create_engine, text, inspect
-
 
 # ==========================================================
 # PAGE CONFIGURATION
@@ -14,14 +12,11 @@ st.set_page_config(
     layout="wide"
 )
 
-
 # ==========================================================
 # SHARED DATABASE CONNECTION
 # ==========================================================
 
 DATABASE_URL = st.secrets["DATABASE_URL"]
-
-
 @st.cache_resource
 def get_engine():
 
@@ -32,8 +27,6 @@ def get_engine():
         pool_size=3,
         max_overflow=2
     )
-
-
 engine = get_engine()
 
 
@@ -46,7 +39,6 @@ TABLES = {
     "MRP Review": "planned_orders"
 }
 
-
 # ==========================================================
 # DATABASE FUNCTIONS
 # ==========================================================
@@ -54,8 +46,6 @@ TABLES = {
 def table_exists(table_name):
 
     return inspect(engine).has_table(table_name)
-
-
 @st.cache_data(ttl=300)
 def get_record_count(table_name):
 
@@ -72,8 +62,6 @@ def get_record_count(table_name):
         ).scalar()
 
     return int(result or 0)
-
-
 @st.cache_data(ttl=300)
 def load_data(table_name, limit=1000, offset=0):
 
@@ -90,7 +78,6 @@ def load_data(table_name, limit=1000, offset=0):
         LIMIT :limit
         OFFSET :offset
     """)
-
     with engine.connect() as conn:
 
         df = pd.read_sql_query(
@@ -106,8 +93,6 @@ def load_data(table_name, limit=1000, offset=0):
         columns=["_scef_row_id"],
         errors="ignore"
     )
-
-
 # ==========================================================
 # NAVIGATION
 # ==========================================================
@@ -146,7 +131,6 @@ st.metric(
 # ==========================================================
 
 PAGE_SIZE = 1000
-
 total_pages = max(
     1,
     (total_records + PAGE_SIZE - 1) // PAGE_SIZE
