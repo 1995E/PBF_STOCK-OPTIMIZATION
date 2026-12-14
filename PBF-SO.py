@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+
 from sqlalchemy import create_engine, text, inspect
 
 
@@ -204,3 +205,15 @@ if st.button("Refresh Dashboard"):
 # ==========================================================
 
 # The DataFrame "df" contains the selected page.
+#
+# For additional inventory analysis, use SQL queries
+# to retrieve the required records directly.
+#
+# Example:
+#
+# material_df = load_data("material_overview")
+#
+# mrp_df = load_data("planned_orders")
+#
+# These examples retrieve the first 1,000 records
+# unless the limit is changed.
