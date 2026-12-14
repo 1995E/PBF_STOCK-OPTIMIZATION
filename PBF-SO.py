@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import create_engine, text
 
 engine = create_engine(
-    st.secrets["DATABASE_URL"],
+    st.secrets["postgresql+psycopg2://USER:PASSWORD@HOST:5432/DB"],
     pool_pre_ping=True
 )
 
