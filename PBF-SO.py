@@ -47,7 +47,7 @@ TABLES = {
 # 🆕 ADDED
 
 # Common material identifier in both tables
-MATERIAL_KEY = "Material"
+MATERIAL_KEY = "materialNumber"
 
 # Source column in MRP Review
 PRICE_SOURCE_COLUMN = "materialPrice"
