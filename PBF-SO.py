@@ -146,18 +146,3 @@ if st.button("Refresh Dashboard"):
 ==========================================================
 DATA ACCESS
 ==========================================================
-The DataFrame "df" contains the selected page.
-#
-For additional inventory analysis, use SQL queries
-to retrieve the required records directly.
-#
-Example:
-#
-material_df = load_data("material_overview")
-#
-mrp_df = load_data("planned_orders")
-#
-These examples retrieve the first 1,000 records
-unless the limit is changed.
-update this code to include a new column in the Material Overview dataframe named: Material price. This is information will be gather from MRP Review Dataframe, materialPrice column. 
-Provide the complete code in one block, and highligt the lines that were modified or added
