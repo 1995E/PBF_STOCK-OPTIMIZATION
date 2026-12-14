@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import create_engine, text
 
 engine = create_engine(
-    st.secrets["postgresql://neondb_owner:npg_GftASFzmh5o2@ep-blue-moon-bggm0wir-pooler.c-9.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"],
+    st.secrets["DATABASE_URL"],
     pool_pre_ping=True
 )
 
