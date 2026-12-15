@@ -4,8 +4,7 @@ import requests
 import sqlite3
 import json
 import io
-import re
-
+import re 
 from datetime import datetime
 from urllib.parse import urlparse
 
