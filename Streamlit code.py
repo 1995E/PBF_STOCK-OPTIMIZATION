@@ -8,7 +8,8 @@ import pandas as pd
 st.set_page_config(
     page_title="WO & Procurement Tracking",
     page_icon="📊",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
 # ==========================================
@@ -19,8 +20,8 @@ st.title("📊 WO & Procurement Tracking Dashboard")
 
 st.markdown(
     """
-    Upload the five required Excel reports to begin
-    Work Order, Material, PR, and PO analysis.
+    Upload the five required Excel reports using the sidebar
+    to begin Work Order, Material, PR, and PO analysis.
     """
 )
 
@@ -49,22 +50,20 @@ if "processed" not in st.session_state:
     st.session_state.processed = False
 
 # ==========================================
-# FILE UPLOAD SECTION
+# SIDEBAR - FILE UPLOAD SECTION
 # ==========================================
-
-st.header("📁 Upload Excel Reports")
 
 uploaded_files = {}
 
-col1, col2 = st.columns(2)
+with st.sidebar:
 
-for index, (file_name, file_key) in enumerate(
-    required_files.items()
-):
+    st.title("📁 Import Excel Files")
 
-    target_col = col1 if index % 2 == 0 else col2
+    st.markdown("Upload the five required reports.")
 
-    with target_col:
+    st.divider()
+
+    for file_name, file_key in required_files.items():
 
         st.subheader(file_name)
 
@@ -78,96 +77,113 @@ for index, (file_name, file_key) in enumerate(
 
             uploaded_files[file_key] = uploaded_file
 
-            st.success(
-                f"✅ {uploaded_file.name} uploaded"
-            )
+            st.success(f"✅ {uploaded_file.name}")
 
         else:
 
-            st.warning("⚠️ File not uploaded")
+            st.warning("⚠️ Not uploaded")
 
-# ==========================================
-# UPLOAD PROGRESS
-# ==========================================
+    # ======================================
+    # SIDEBAR UPLOAD PROGRESS
+    # ======================================
 
-st.divider()
+    st.divider()
 
-st.header("📈 Upload Progress")
+    st.subheader("📈 Upload Progress")
 
-total_files = len(required_files)
-uploaded_count = len(uploaded_files)
+    total_files = len(required_files)
+    uploaded_count = len(uploaded_files)
 
-progress = uploaded_count / total_files
+    progress = uploaded_count / total_files
 
-st.progress(progress)
+    st.progress(progress)
 
-st.info(
-    f"{uploaded_count} of {total_files} files uploaded"
-)
-
-# ==========================================
-# PROCESS EXCEL FILES
-# ==========================================
-
-if uploaded_count == total_files:
-
-    st.success("✅ All five Excel files uploaded!")
-
-    if st.button(
-        "🚀 Process Excel Files",
-        type="primary",
-        use_container_width=True
-    ):
-
-        st.session_state.uploaded_data = {}
-        st.session_state.processed = False
-
-        with st.spinner("Reading Excel files..."):
-
-            try:
-
-                for file_name, file_key in required_files.items():
-
-                    uploaded_file = uploaded_files[file_key]
-
-                    uploaded_file.seek(0)
-
-                    excel_file = pd.ExcelFile(uploaded_file)
-
-                    # Read all worksheets
-                    sheets = {}
-
-                    for sheet in excel_file.sheet_names:
-
-                        df = pd.read_excel(
-                            excel_file,
-                            sheet_name=sheet
-                        )
-
-                        sheets[sheet] = df
-
-                    st.session_state.uploaded_data[
-                        file_key
-                    ] = sheets
-
-                st.session_state.processed = True
-
-                st.success(
-                    "✅ All Excel files processed successfully!"
-                )
-
-            except Exception as e:
-
-                st.error(f"Error processing files: {e}")
-
-else:
-
-    st.warning(
-        "Please upload all five Excel files before processing."
+    st.info(
+        f"{uploaded_count} of {total_files} files uploaded"
     )
 
+    # ======================================
+    # SIDEBAR PROCESS BUTTON
+    # ======================================
+
+    if uploaded_count == total_files:
+
+        process_button = st.button(
+            "🚀 Process Excel Files",
+            type="primary",
+            use_container_width=True
+        )
+
+    else:
+
+        process_button = False
+
+        st.warning("Upload all five files to continue.")
+
 # ==========================================
-# DATA PREVIEW
+# RESET PROCESSED DATA IF FILES CHANGE
+# ==========================================
+
+file_signatures = {
+    key: (file.name, file.size)
+    for key, file in uploaded_files.items()
+}
+
+if st.session_state.get("file_signatures") != file_signatures:
+    st.session_state.processed = False
+    st.session_state.uploaded_data = {}
+    st.session_state.file_signatures = file_signatures
+
+# ==========================================
+# MAIN PAGE - PROCESS EXCEL FILES
+# ==========================================
+
+st.header("📊 Data Processing")
+
+if process_button:
+
+    st.session_state.uploaded_data = {}
+    st.session_state.processed = False
+
+    with st.spinner("Reading Excel files..."):
+
+        try:
+
+            for file_name, file_key in required_files.items():
+
+                uploaded_file = uploaded_files[file_key]
+
+                uploaded_file.seek(0)
+
+                excel_file = pd.ExcelFile(uploaded_file)
+
+                sheets = {}
+
+                for sheet in excel_file.sheet_names:
+
+                    df = pd.read_excel(
+                        excel_file,
+                        sheet_name=sheet
+                    )
+
+                    sheets[sheet] = df
+
+                st.session_state.uploaded_data[file_key] = sheets
+
+            st.session_state.processed = True
+
+            st.success(
+                "✅ All five Excel files processed successfully!"
+            )
+
+        except Exception as e:
+
+            st.session_state.uploaded_data = {}
+            st.session_state.processed = False
+            st.error(f"Error processing files: {e}")
+
+# ==========================================
+# MAIN PAGE - DATA PREVIEW
 # ==========================================
 
 if st.session_state.processed:
@@ -246,6 +262,13 @@ if st.session_state.processed:
         data=csv,
         file_name=f"{selected_key}_{selected_sheet}.csv",
         mime="text/csv"
+    )
+
+else:
+
+    st.info(
+        "👈 Upload all five Excel files in the sidebar "
+        "and click 'Process Excel Files' to begin."
     )
 
 # ==========================================
