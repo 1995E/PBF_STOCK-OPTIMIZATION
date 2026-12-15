@@ -5,12 +5,11 @@ import sqlite3
 import io
 import json
 import zipfile
-
 from datetime import datetime
 from urllib.parse import urlparse
 
 # ============================================================
-# 1. PAGE CONFIGURATION
+# 1. STREAMLIT CONFIGURATION
 # ============================================================
 
 st.set_page_config(
@@ -20,19 +19,15 @@ st.set_page_config(
 )
 
 st.title("📦 Material Stock Dashboard")
-st.caption("Import material stock information from an external API")
+st.caption("Material Availability on Stock - Angola")
 
 # ============================================================
 # 2. API CONFIGURATION
 # ============================================================
 
-# Copy the exact Request URL from Chrome DevTools.
-# Do not use an approximate or reconstructed hostname.
-
 DEFAULT_API_URL = (
-    "https://YOUR-API-HOST/"
-    "api/v1/material/availability-on-stock/export"
-    "?country=Angola"
+    "https://azrpscefappgwweb.scef.iasp.tgscloud.net/"
+    "api/v1/material/availability-on-stock/export?country=Angola"
 )
 
 DATABASE = "material_stock.db"
@@ -59,9 +54,7 @@ def get_connection():
 
 
 def save_to_database(df):
-
     with get_connection() as conn:
-
         df.to_sql(
             TABLE_NAME,
             conn,
@@ -71,16 +64,12 @@ def save_to_database(df):
 
 
 def load_from_database():
-
     try:
-
         with get_connection() as conn:
-
             return pd.read_sql_query(
                 f'SELECT * FROM "{TABLE_NAME}"',
                 conn
             )
-
     except Exception:
         return pd.DataFrame()
 
@@ -95,203 +84,184 @@ if "material_df" not in st.session_state:
 if "last_update" not in st.session_state:
     st.session_state.last_update = None
 
-if "api_diagnostics" not in st.session_state:
-    st.session_state.api_diagnostics = None
-
-
-# ============================================================
-# 5. VALIDATE API URL
-# ============================================================
-
-def validate_api_url(url):
-
-    parsed = urlparse(url)
-
-    if parsed.scheme != "https":
-        raise ValueError(
-            "The API endpoint must use HTTPS."
-        )
-
-    if not parsed.netloc:
-        raise ValueError(
-            "The API endpoint has no valid hostname."
-        )
-
-    if "YOUR-API-HOST" in url:
-        raise ValueError(
-            "Replace YOUR-API-HOST with the actual API hostname."
-        )
-
-    return True
-
+if "diagnostics" not in st.session_state:
+    st.session_state.diagnostics = None
 
 # ============================================================
-# 6. BUILD REQUEST HEADERS
+# 5. RESPONSE PARSER
 # ============================================================
 
-def build_headers(token="", cookie="", extra_headers=None):
-
-    headers = {
-        "Accept": (
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet, "
-            "application/vnd.ms-excel, "
-            "application/json, */*"
-        ),
-        "User-Agent": "Mozilla/5.0"
-    }
-
-    if token.strip():
-
-        clean_token = token.strip()
-
-        if clean_token.lower().startswith("bearer "):
-            clean_token = clean_token[7:].strip()
-
-        headers["Authorization"] = (
-            f"Bearer {clean_token}"
-        )
-
-    if cookie.strip():
-        headers["Cookie"] = cookie.strip()
-
-    if extra_headers:
-        headers.update(extra_headers)
-
-    return headers
-
-
-# ============================================================
-# 7. PARSE API RESPONSE
-# ============================================================
-
-def parse_api_response(response):
+def parse_response(response):
 
     content = response.content
-
     content_type = response.headers.get(
         "Content-Type", ""
     ).lower()
 
-    # --------------------------------------------------------
-    # XLSX
-    # --------------------------------------------------------
-
-    if (
-        content.startswith(b"PK\x03\x04")
-        or "spreadsheetml" in content_type
-    ):
-
-        if not zipfile.is_zipfile(io.BytesIO(content)):
-            raise ValueError(
-                "The response is not a valid XLSX file."
-            )
-
-        df = pd.read_excel(
+    # Excel XLSX
+    if zipfile.is_zipfile(io.BytesIO(content)):
+        return pd.read_excel(
             io.BytesIO(content),
             engine="openpyxl"
         )
 
-        return df
-
-    # --------------------------------------------------------
-    # XLS
-    # --------------------------------------------------------
-
+    # Excel XLS
     if content.startswith(b"\xd0\xcf\x11\xe0"):
-
         return pd.read_excel(
             io.BytesIO(content),
             engine="xlrd"
         )
 
-    # --------------------------------------------------------
     # CSV
-    # --------------------------------------------------------
-
     if "csv" in content_type:
+        return pd.read_csv(io.BytesIO(content))
 
-        return pd.read_csv(
-            io.BytesIO(content)
-        )
-
-    # --------------------------------------------------------
     # JSON
-    # --------------------------------------------------------
-
     if (
         "json" in content_type
         or content.lstrip().startswith((b"{", b"["))
     ):
-
         data = response.json()
 
         if isinstance(data, list):
             return pd.json_normalize(data)
 
         if isinstance(data, dict):
-
             for key in [
                 "data",
                 "items",
                 "results",
-                "content",
-                "records"
+                "records",
+                "content"
             ]:
-
                 if isinstance(data.get(key), list):
                     return pd.json_normalize(data[key])
 
             return pd.json_normalize(data)
 
-    # --------------------------------------------------------
-    # UNEXPECTED RESPONSE
-    # --------------------------------------------------------
-
     raise ValueError(
-        "Unexpected API response format. "
-        f"Content-Type: {content_type}. "
-        "The endpoint may have returned an HTML login page "
-        "or an unsupported file format."
+        f"Unsupported response format: {content_type}"
     )
 
 
 # ============================================================
-# 8. API CONNECTION FUNCTION
+# 6. SAFE ERROR RESPONSE INSPECTION
 # ============================================================
 
-def fetch_api_data(
+def inspect_error_response(response):
+
+    content_type = response.headers.get(
+        "Content-Type", ""
+    ).lower()
+
+    content = response.content[:5000]
+
+    # Avoid displaying arbitrary server responses because
+    # they may contain sensitive internal information.
+
+    if (
+        "json" in content_type
+        or content.lstrip().startswith((b"{", b"["))
+    ):
+        try:
+            data = response.json()
+
+            if isinstance(data, dict):
+                safe_fields = {}
+
+                for key in [
+                    "status",
+                    "statusCode",
+                    "error",
+                    "code",
+                    "message",
+                    "title"
+                ]:
+                    if key in data:
+                        safe_fields[key] = str(data[key])[:300]
+
+                return safe_fields or {
+                    "info": "JSON error response received."
+                }
+
+        except Exception:
+            pass
+
+    if not content:
+        return {"info": "Server returned an empty response."}
+
+    return {
+        "info": (
+            "The server returned an error response. "
+            "Review the API server logs for full details."
+        )
+    }
+
+
+# ============================================================
+# 7. API REQUEST FUNCTION
+# ============================================================
+
+def fetch_material_data(
     api_url,
-    token="",
-    cookie="",
-    payload=None,
-    request_mode="No body",
-    extra_headers=None,
-    timeout=180
+    token,
+    cookie,
+    payload,
+    request_mode,
+    extra_headers,
+    timeout
 ):
 
     diagnostics = {
-        "status_code": None,
+        "status": None,
         "content_type": None,
-        "response_preview": None,
-        "error": None
+        "response_size": None,
+        "error": None,
+        "server_details": None
     }
 
     try:
 
-        validate_api_url(api_url)
+        parsed = urlparse(api_url)
 
-        headers = build_headers(
-            token=token,
-            cookie=cookie,
-            extra_headers=extra_headers
-        )
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError(
+                "Enter a valid HTTPS API endpoint."
+            )
+
+        headers = {
+            "Accept": (
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet, application/vnd.ms-excel, "
+                "application/json, */*"
+            )
+        }
+
+        # Bearer token
+        if token.strip():
+
+            clean_token = token.strip()
+
+            if clean_token.lower().startswith("bearer "):
+                clean_token = clean_token[7:].strip()
+
+            headers["Authorization"] = (
+                f"Bearer {clean_token}"
+            )
+
+        # Session cookie
+        if cookie.strip():
+            headers["Cookie"] = cookie.strip()
+
+        # Additional headers
+        if extra_headers:
+            headers.update(extra_headers)
 
         request_args = {
             "url": api_url,
             "headers": headers,
             "timeout": timeout,
-            "allow_redirects": True
+            "allow_redirects": False
         }
 
         # ----------------------------------------------------
@@ -300,185 +270,131 @@ def fetch_api_data(
 
         if request_mode == "JSON":
 
-            headers["Content-Type"] = "application/json"
-
             request_args["json"] = (
                 payload if payload is not None else {}
             )
 
-        elif request_mode == "Form data":
+            headers["Content-Type"] = "application/json"
 
-            headers["Content-Type"] = (
-                "application/x-www-form-urlencoded"
-            )
+        elif request_mode == "Form data":
 
             request_args["data"] = (
                 payload if payload is not None else {}
             )
 
-        elif request_mode == "No body":
-            pass
+            headers["Content-Type"] = (
+                "application/x-www-form-urlencoded"
+            )
+
+        elif request_mode == "Raw JSON":
+
+            request_args["data"] = (
+                json.dumps(payload)
+                if payload is not None else ""
+            )
+
+            headers["Content-Type"] = "application/json"
 
         # ----------------------------------------------------
-        # EXECUTE POST REQUEST
+        # EXECUTE POST
         # ----------------------------------------------------
 
         response = requests.post(**request_args)
 
-        diagnostics["status_code"] = response.status_code
+        diagnostics["status"] = response.status_code
 
         diagnostics["content_type"] = (
             response.headers.get("Content-Type", "")
         )
 
-        diagnostics["response_preview"] = (
-            response.text[:3000]
-            if "json" in diagnostics["content_type"].lower()
-            or "text" in diagnostics["content_type"].lower()
-            else "Binary response"
-        )
+        diagnostics["response_size"] = len(response.content)
 
         # ----------------------------------------------------
-        # HANDLE HTTP ERRORS
+        # HTTP ERROR HANDLING
         # ----------------------------------------------------
 
-        if response.status_code == 400:
+        if response.status_code >= 400:
 
-            diagnostics["error"] = (
-                "HTTP 400: Bad Request. "
-                "The API may require a different payload."
+            diagnostics["server_details"] = (
+                inspect_error_response(response)
+            )
+
+            error_messages = {
+                400: "Bad Request: Check the JSON payload.",
+                401: "Unauthorized: Check your Bearer token.",
+                403: "Forbidden: Check access permissions.",
+                404: "Endpoint not found.",
+                405: "POST method not allowed.",
+                413: "Request payload is too large.",
+                415: "Unsupported Content-Type.",
+                429: "API rate limit exceeded.",
+                500: (
+                    "Internal Server Error. The server failed "
+                    "while processing the request."
+                ),
+                502: "Bad Gateway.",
+                503: "Service Unavailable.",
+                504: "Gateway Timeout."
+            }
+
+            diagnostics["error"] = error_messages.get(
+                response.status_code,
+                f"HTTP error {response.status_code}"
             )
 
             return None, diagnostics
 
-        elif response.status_code == 401:
-
+        if 300 <= response.status_code < 400:
             diagnostics["error"] = (
-                "HTTP 401: Authentication failed. "
-                "The Bearer token may be expired or invalid."
+                "The API returned a redirect. "
+                "Authentication or the endpoint may be incorrect."
             )
-
-            return None, diagnostics
-
-        elif response.status_code == 403:
-
-            diagnostics["error"] = (
-                "HTTP 403: Access denied. "
-                "Check API permissions, cookies, or CSRF headers."
-            )
-
-            return None, diagnostics
-
-        elif response.status_code == 404:
-
-            diagnostics["error"] = (
-                "HTTP 404: Endpoint not found. "
-                "Verify the complete API URL."
-            )
-
-            return None, diagnostics
-
-        elif response.status_code == 405:
-
-            diagnostics["error"] = (
-                "HTTP 405: Method not allowed. "
-                "Verify that POST is supported."
-            )
-
-            return None, diagnostics
-
-        elif response.status_code == 500:
-
-            diagnostics["error"] = (
-                "HTTP 500: Internal Server Error. "
-                "The server failed while processing the request. "
-                "Compare the request URL, payload, headers, "
-                "authentication and cookies against the "
-                "successful browser request."
-            )
-
-            return None, diagnostics
-
-        elif response.status_code == 502:
-
-            diagnostics["error"] = (
-                "HTTP 502: Bad Gateway. "
-                "The API gateway could not obtain a valid "
-                "response from the upstream server."
-            )
-
-            return None, diagnostics
-
-        elif response.status_code == 503:
-
-            diagnostics["error"] = (
-                "HTTP 503: Service Unavailable."
-            )
-
-            return None, diagnostics
-
-        elif response.status_code == 504:
-
-            diagnostics["error"] = (
-                "HTTP 504: Gateway Timeout."
-            )
-
             return None, diagnostics
 
         response.raise_for_status()
 
         # ----------------------------------------------------
-        # PARSE RESPONSE
+        # CONVERT RESPONSE TO DATAFRAME
         # ----------------------------------------------------
 
-        df = parse_api_response(response)
+        df = parse_response(response)
 
         if df.empty:
-
             diagnostics["error"] = (
                 "The API returned an empty dataset."
             )
-
             return None, diagnostics
 
-        df.columns = (
-            df.columns.astype(str).str.strip()
-        )
+        df.columns = df.columns.astype(str).str.strip()
 
         df = df.dropna(how="all")
 
         return df, diagnostics
 
     except requests.exceptions.Timeout:
+        diagnostics["error"] = "API request timed out."
 
+    except requests.exceptions.ConnectionError:
         diagnostics["error"] = (
-            "Connection timeout. The API did not respond "
-            "within the configured time."
-        )
-
-    except requests.exceptions.ConnectionError as e:
-
-        diagnostics["error"] = (
-            f"Connection failed: {str(e)}"
+            "Connection failed. Check network access, "
+            "VPN, DNS, and firewall configuration."
         )
 
     except requests.exceptions.RequestException as e:
-
         diagnostics["error"] = (
-            f"HTTP request error: {str(e)}"
+            f"HTTP request failed: {type(e).__name__}"
         )
 
     except Exception as e:
-
         diagnostics["error"] = (
-            f"Processing error: {str(e)}"
+            f"Request processing failed: {str(e)}"
         )
 
     return None, diagnostics
 
 
 # ============================================================
-# 9. SIDEBAR
+# 8. SIDEBAR CONFIGURATION
 # ============================================================
 
 with st.sidebar:
@@ -511,19 +427,25 @@ with st.sidebar:
         [
             "No body",
             "JSON",
+            "Raw JSON",
             "Form data"
         ],
-        index=0
+        index=1
     )
 
     payload_text = st.text_area(
         "Request Payload",
         value="",
-        height=120,
+        height=180,
         help=(
-            "Copy the request body from "
+            "Paste the complete JSON payload from "
             "Chrome DevTools > Network > Payload."
         )
+    )
+
+    st.caption(
+        "The exact payload must match the successful "
+        "browser request."
     )
 
     st.divider()
@@ -535,9 +457,8 @@ with st.sidebar:
         value="",
         height=100,
         help=(
-            'Example: {"X-CSRF-Token": "your-token"}. '
-            "Do not enter credentials in this field "
-            "unless absolutely required."
+            'Example: {"X-CSRF-Token": "token-value"}. '
+            "Use only headers required by the API."
         )
     )
 
@@ -559,47 +480,35 @@ with st.sidebar:
 
 
 # ============================================================
-# 10. IMPORT DATA
+# 9. IMPORT MATERIAL DATA
 # ============================================================
 
 if import_button:
 
-    payload = None
-    extra_headers = None
     valid_request = True
+    payload = None
+    extra_headers = {}
 
-    # --------------------------------------------------------
-    # PARSE PAYLOAD
-    # --------------------------------------------------------
-
+    # Parse JSON payload
     if request_mode != "No body":
 
         if payload_text.strip():
 
             try:
-
                 payload = json.loads(payload_text)
 
-                if not isinstance(payload, dict):
-                    raise ValueError(
-                        "The payload must be a JSON object."
-                    )
-
-            except Exception as e:
-
-                st.error(
-                    f"Invalid request payload: {e}"
-                )
-
+            except json.JSONDecodeError as e:
+                st.error(f"Invalid JSON payload: {e}")
                 valid_request = False
 
         else:
+            st.warning(
+                "No payload was entered. The request will "
+                "use an empty JSON object or form body."
+            )
             payload = {}
 
-    # --------------------------------------------------------
-    # PARSE ADDITIONAL HEADERS
-    # --------------------------------------------------------
-
+    # Parse custom headers
     if extra_headers_text.strip():
 
         try:
@@ -614,21 +523,14 @@ if import_button:
                 )
 
             extra_headers = {
-                str(key): str(value)
-                for key, value in extra_headers.items()
+                str(k): str(v)
+                for k, v in extra_headers.items()
             }
 
         except Exception as e:
 
-            st.error(
-                f"Invalid custom headers: {e}"
-            )
-
+            st.error(f"Invalid headers: {e}")
             valid_request = False
-
-    # --------------------------------------------------------
-    # CALL API
-    # --------------------------------------------------------
 
     if valid_request:
 
@@ -636,7 +538,7 @@ if import_button:
             "Connecting to API and importing material data..."
         ):
 
-            df, diagnostics = fetch_api_data(
+            df, diagnostics = fetch_material_data(
                 api_url=api_url,
                 token=token,
                 cookie=cookie,
@@ -646,21 +548,21 @@ if import_button:
                 timeout=timeout
             )
 
-        st.session_state.api_diagnostics = diagnostics
+        st.session_state.diagnostics = diagnostics
 
         if df is not None and not df.empty:
+
+            st.session_state.material_df = df
+
+            st.session_state.last_update = (
+                datetime.now().strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+            )
 
             try:
 
                 save_to_database(df)
-
-                st.session_state.material_df = df
-
-                st.session_state.last_update = (
-                    datetime.now().strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    )
-                )
 
                 st.success(
                     f"Successfully imported {len(df):,} records."
@@ -668,27 +570,26 @@ if import_button:
 
             except Exception as e:
 
-                st.error(
-                    f"Data imported but database save failed: {e}"
+                st.warning(
+                    "Data imported successfully, but local "
+                    f"database storage failed: {e}"
                 )
-
-                st.session_state.material_df = df
 
         else:
 
             st.error(
                 diagnostics.get(
                     "error",
-                    "Unable to import data."
+                    "Unable to import material data."
                 )
             )
 
 
 # ============================================================
-# 11. API DIAGNOSTICS
+# 10. API DIAGNOSTICS
 # ============================================================
 
-diagnostics = st.session_state.api_diagnostics
+diagnostics = st.session_state.diagnostics
 
 if diagnostics:
 
@@ -697,48 +598,49 @@ if diagnostics:
         expanded=bool(diagnostics.get("error"))
     ):
 
-        st.write(
-            "HTTP Status:",
-            diagnostics.get("status_code")
-        )
+        col1, col2, col3 = st.columns(3)
 
-        st.write(
-            "Response Content-Type:",
-            diagnostics.get("content_type")
-        )
+        with col1:
+            st.metric(
+                "HTTP Status",
+                diagnostics.get("status") or "N/A"
+            )
+
+        with col2:
+            st.write("Content-Type")
+            st.code(
+                diagnostics.get("content_type") or "Not provided"
+            )
+
+        with col3:
+            st.metric(
+                "Response Size (bytes)",
+                diagnostics.get("response_size") or 0
+            )
 
         if diagnostics.get("error"):
+            st.error(diagnostics["error"])
 
-            st.error(
-                diagnostics["error"]
+        if diagnostics.get("server_details"):
+
+            st.subheader("Server Error Details")
+
+            st.json(diagnostics["server_details"])
+
+        if diagnostics.get("status") == 500:
+
+            st.warning(
+                "HTTP 500 does not identify the root cause. "
+                "Compare the exact POST body, headers, "
+                "authentication and cookies with the "
+                "successful request in Chrome DevTools. "
+                "If they match, contact the API administrator "
+                "to investigate the server logs."
             )
-
-        st.subheader("Server Response")
-
-        response_preview = diagnostics.get(
-            "response_preview"
-        )
-
-        if response_preview:
-
-            st.code(
-                response_preview,
-                language="text"
-            )
-
-        st.info(
-            "For HTTP 500, compare the successful browser "
-            "request with the Streamlit request. "
-            "Check the exact URL, POST payload, "
-            "authentication headers, session cookies, "
-            "CSRF requirements and server logs. "
-            "A server-side defect may also require "
-            "the API administrator to investigate."
-        )
 
 
 # ============================================================
-# 12. DATA DASHBOARD
+# 11. MATERIAL STOCK DASHBOARD
 # ============================================================
 
 df = st.session_state.material_df
@@ -756,7 +658,6 @@ if df is not None and not df.empty:
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-
         st.metric(
             "Total Records",
             f"{len(df):,}"
@@ -776,14 +677,14 @@ if df is not None and not df.empty:
             None
         )
 
-        unique_materials = (
+        total_materials = (
             df[material_col].nunique()
             if material_col else 0
         )
 
         st.metric(
             "Unique Materials",
-            f"{unique_materials:,}"
+            f"{total_materials:,}"
         )
 
     with col3:
@@ -891,7 +792,8 @@ if df is not None and not df.empty:
     search_text = st.text_input(
         "Search Material",
         placeholder=(
-            "Material number, description or manufacturer"
+            "Search by material number, description "
+            "or manufacturer"
         )
     )
 
@@ -991,6 +893,6 @@ else:
 
     st.info(
         "No material stock data available. "
-        "Configure the API endpoint and click "
-        "'Import / Refresh API Data'."
+        "Configure the API endpoint, enter the correct "
+        "request payload, and click Import / Refresh API Data."
     )
