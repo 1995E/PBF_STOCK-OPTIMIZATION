@@ -408,4 +408,76 @@ st.markdown(
 # CREATE FIVE TABS
 # ============================================================
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "🔧 Tracking WO",
+    "🏭 Material Overview per Plant",
+    "💰 Material Price & Valuation",
+    "📑 Tracking PR",
+    "📦 Tracking PO"
+])
+
+# ============================================================
+# TAB 1 - TRACKING WO
+# ============================================================
+
+with tab1:
+
+    file_management_tab(
+        "Tracking WO",
+        "tracking_wo"
+    )
+
+# ============================================================
+# TAB 2 - MATERIAL OVERVIEW PER PLANT
+# ============================================================
+
+with tab2:
+
+    file_management_tab(
+        "Material Overview per Plant",
+        "material_plant"
+    )
+
+# ============================================================
+# TAB 3 - MATERIAL PRICE AND VALUATION
+# ============================================================
+
+with tab3:
+
+    file_management_tab(
+        "Material Overview per Price and Valuation Type",
+        "material_price"
+    )
+
+# ============================================================
+# TAB 4 - TRACKING PR
+# ============================================================
+
+with tab4:
+
+    file_management_tab(
+        "Tracking PR",
+        "tracking_pr"
+    )
+
+# ============================================================
+# TAB 5 - TRACKING PO
+# ============================================================
+
+with tab5:
+
+    file_management_tab(
+        "Tracking PO",
+        "tracking_po"
+    )
+
+# ============================================================
+# FOOTER
+# ============================================================
+
+st.divider()
+
+st.caption(
+    "Material & Procurement Tracking Dashboard | "
+    "Developed with Streamlit"
+)
