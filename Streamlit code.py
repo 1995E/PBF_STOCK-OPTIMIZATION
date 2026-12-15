@@ -1,203 +1,387 @@
 import streamlit as st
 import pandas as pd
-from sqlalchemy import create_engine, text, inspect
+import requests
+import sqlite3
+import json
+import io
+import os
+import re
 
-# ==========================================================
-# PAGE CONFIGURATION
-# ==========================================================
+from datetime import datetime
+from pathlib import Path
+
+# ============================================================
+# 1. STREAMLIT CONFIGURATION
+# ============================================================
 
 st.set_page_config(
-    page_title="Inventory Dashboard",
-    page_icon="📊",
+    page_title="Material Price Dashboard",
+    page_icon="📦",
     layout="wide"
 )
 
-# ==========================================================
-# SHARED DATABASE CONNECTION
-# ==========================================================
+st.title("📦 Material Price Dashboard")
 
-DATABASE_URL = st.secrets["DATABASE_URL"]
-@st.cache_resource
-def get_engine():
+st.caption(
+    "Material Price, Stock Quantity and Inventory Valuation"
+)
 
-    return create_engine(
-        DATABASE_URL,
-        pool_pre_ping=True,
-        pool_recycle=1800,
-        pool_size=3,
-        max_overflow=2
-    )
-engine = get_engine()
+# ============================================================
+# 2. API CONFIGURATION
+# ============================================================
 
+API_ENDPOINT = (
+    "https://azrpscefappgwweb.scef.iasp.tgscloud.net"
+    "/api/v1/material/material-price"
+)
 
-# ==========================================================
-# DATABASE TABLES
-# ==========================================================
+DATABASE = "material_price.db"
+TABLE_NAME = "material_price"
 
-TABLES = {
-    "Material Overview": "material_overview",
-    "MRP Review": "planned_orders"
+# Expected API fields
+
+DISPLAY_COLUMNS = {
+    "materialNumber": "Material Number",
+    "plantId": "Plant",
+    "valueArea": "Company Code",
+    "valuationType": "Valuation Type",
+    "articleCost": "Price (USD)",
+    "totalValue": "Stock Value (USD)",
+    "totalStockQty": "Stock Quantity",
+    "priceController": "Price Controller"
 }
 
-# ==========================================================
-# DATABASE FUNCTIONS
-# ==========================================================
+# ============================================================
+# 3. STREAMLIT SECRETS
+# ============================================================
 
-def table_exists(table_name):
+def get_secret(name, default=""):
 
-    return inspect(engine).has_table(table_name)
-@st.cache_data(ttl=300)
-def get_record_count(table_name):
+    try:
+        return st.secrets.get(name, default)
 
-    if table_name not in TABLES.values():
-        raise ValueError("Invalid table name")
+    except Exception:
+        return default
 
-    if not table_exists(table_name):
-        return 0
 
-    with engine.connect() as conn:
+DEFAULT_TOKEN = get_secret("API_TOKEN", "")
+DEFAULT_COOKIE = get_secret("API_COOKIE", "")
 
-        result = conn.execute(
-            text(f'SELECT COUNT(*) FROM "{table_name}"')
-        ).scalar()
+# ============================================================
+# 4. DATABASE CONNECTION
+# ============================================================
 
-    return int(result or 0)
-@st.cache_data(ttl=300)
-def load_data(table_name, limit=1000, offset=0):
+def get_connection():
 
-    if table_name not in TABLES.values():
-        raise ValueError("Invalid table name")
+    conn = sqlite3.connect(
+        DATABASE,
+        timeout=30,
+        check_same_thread=False
+    )
 
-    if not table_exists(table_name):
-        return pd.DataFrame()
+    conn.execute("PRAGMA busy_timeout = 30000")
 
-    query = text(f"""
-        SELECT *
-        FROM "{table_name}"
-        ORDER BY _scef_row_id
-        LIMIT :limit
-        OFFSET :offset
-    """)
-    with engine.connect() as conn:
+    return conn
 
-        df = pd.read_sql_query(
-            query,
-            conn,
-            params={
-                "limit": int(limit),
-                "offset": int(offset)
+
+# ============================================================
+# 5. DATABASE INITIALIZATION
+# ============================================================
+
+def initialize_database():
+
+    """
+    Create the database table if it does not exist.
+
+    This prevents errors when the application starts
+    for the first time.
+    """
+
+    try:
+
+        with get_connection() as conn:
+
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS material_price (
+
+                    material_number TEXT NOT NULL,
+                    plant TEXT NOT NULL,
+                    company_code TEXT,
+                    valuation_type TEXT NOT NULL,
+
+                    price_usd REAL,
+                    stock_value_usd REAL,
+                    stock_quantity REAL,
+
+                    price_controller TEXT,
+                    retrieved_at TEXT,
+
+                    PRIMARY KEY (
+                        material_number,
+                        plant,
+                        valuation_type
+                    )
+                )
+                """
+            )
+
+            conn.commit()
+
+        return True
+
+    except sqlite3.Error as e:
+
+        st.warning(
+            "Database initialization failed. "
+            f"Details: {e}"
+        )
+
+        return False
+
+
+# ============================================================
+# 6. DATABASE SCHEMA VALIDATION
+# ============================================================
+
+def validate_database_schema():
+
+    """
+    Check whether the existing SQLite table has
+    the expected columns.
+
+    If an older version of the application created
+    a different table structure, preserve that table
+    under a backup name and create the new schema.
+    """
+
+    expected_columns = {
+        "material_number",
+        "plant",
+        "company_code",
+        "valuation_type",
+        "price_usd",
+        "stock_value_usd",
+        "stock_quantity",
+        "price_controller",
+        "retrieved_at"
+    }
+
+    try:
+
+        with get_connection() as conn:
+
+            cursor = conn.execute(
+                "PRAGMA table_info(material_price)"
+            )
+
+            existing_columns = {
+                row[1]
+                for row in cursor.fetchall()
+            }
+
+            if not existing_columns:
+
+                return initialize_database()
+
+            if not expected_columns.issubset(
+                existing_columns
+            ):
+
+                backup_name = (
+                    "material_price_backup_"
+                    + datetime.now().strftime(
+                        "%Y%m%d_%H%M%S_%f"
+                    )
+                )
+
+                conn.execute(
+                    f'ALTER TABLE "{TABLE_NAME}" '
+                    f'RENAME TO "{backup_name}"'
+                )
+
+                conn.commit()
+
+                st.warning(
+                    "An older database schema was detected. "
+                    f"The original table was preserved as "
+                    f"'{backup_name}'. "
+                    "A new compatible table will be created."
+                )
+
+                return initialize_database()
+
+        return True
+
+    except sqlite3.Error as e:
+
+        st.warning(
+            f"Database schema validation failed: {e}"
+        )
+
+        return False
+
+
+# ============================================================
+# 7. LOAD DATA FROM DATABASE
+# ============================================================
+
+def load_data():
+
+    """
+    Safely load material-price records.
+
+    If the table is missing or incompatible,
+    return an empty DataFrame instead of crashing.
+    """
+
+    try:
+
+        with get_connection() as conn:
+
+            cursor = conn.execute(
+                """
+                SELECT
+                    material_number,
+                    plant,
+                    company_code,
+                    valuation_type,
+                    price_usd,
+                    stock_value_usd,
+                    stock_quantity,
+                    price_controller,
+                    retrieved_at
+                FROM material_price
+                """
+            )
+
+            rows = cursor.fetchall()
+
+            columns = [
+                description[0]
+                for description in cursor.description
+            ]
+
+        if not rows:
+            return pd.DataFrame()
+
+        df = pd.DataFrame(
+            rows,
+            columns=columns
+        )
+
+        df = df.rename(
+            columns={
+                "material_number": "Material Number",
+                "plant": "Plant",
+                "company_code": "Company Code",
+                "valuation_type": "Valuation Type",
+                "price_usd": "Price (USD)",
+                "stock_value_usd": "Stock Value (USD)",
+                "stock_quantity": "Stock Quantity",
+                "price_controller": "Price Controller",
+                "retrieved_at": "Retrieved At"
             }
         )
 
-    return df.drop(
-        columns=["_scef_row_id"],
-        errors="ignore"
-    )
-# ==========================================================
-# NAVIGATION
-# ==========================================================
+        return df
 
-st.title("Shared SCEF Inventory Dashboard")
+    except (sqlite3.Error, pd.errors.DatabaseError) as e:
 
-active_tab = st.segmented_control(
-    "Select Dataset",
-    [
-        "Material Overview",
-        "MRP Review"
-    ],
-    default="Material Overview"
-)
+        st.warning(
+            "Unable to load previously stored material data. "
+            f"Database details: {e}"
+        )
 
-if active_tab is None:
-    active_tab = "Material Overview"
-
-table_name = TABLES[active_tab]
+        return pd.DataFrame()
 
 
-# ==========================================================
-# DATABASE INFORMATION
-# ==========================================================
+# ============================================================
+# 8. SAVE DATA TO DATABASE
+# ============================================================
 
-total_records = get_record_count(table_name)
+def save_data(df):
 
-st.metric(
-    "Total Database Records",
-    f"{total_records:,}"
-)
+    """
+    Insert or update material-price records.
 
+    Existing material/plant/valuation combinations
+    are updated instead of duplicated.
+    """
 
-# ==========================================================
-# PAGINATION
-# ==========================================================
+    if df is None or df.empty:
+        return 0
 
-PAGE_SIZE = 1000
-total_pages = max(
-    1,
-    (total_records + PAGE_SIZE - 1) // PAGE_SIZE
-)
+    records = []
 
-page_number = st.number_input(
-    "Page Number",
-    min_value=1,
-    max_value=total_pages,
-    value=1,
-    step=1,
-    key=f"page_{active_tab}"
-)
+    for _, row in df.iterrows():
 
-offset = (page_number - 1) * PAGE_SIZE
+        material = str(
+            row.get("Material Number", "")
+        ).strip()
 
+        plant = str(
+            row.get("Plant", "")
+        ).strip()
 
-# ==========================================================
-# LOAD DATA
-# ==========================================================
+        valuation = row.get(
+            "Valuation Type", ""
+        )
 
-df = load_data(
-    table_name=table_name,
-    limit=PAGE_SIZE,
-    offset=offset
-)
+        if pd.isna(valuation):
+            valuation = ""
 
+        valuation = str(valuation).strip()
 
-# ==========================================================
-# DISPLAY
-# ==========================================================
+        if not material or not plant:
+            continue
 
-st.subheader(active_tab)
+        def safe_float(value):
 
-st.dataframe(
-    df,
-    use_container_width=True,
-    hide_index=True,
-    height=650
-)
+            if pd.isna(value):
+                return None
 
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return None
 
-# ==========================================================
-# MANUAL CACHE REFRESH
-# ==========================================================
+        def safe_text(value):
 
-if st.button("Refresh Dashboard"):
+            if pd.isna(value):
+                return None
 
-    st.cache_data.clear()
+            return str(value)
 
-    st.rerun()
+        records.append(
+            (
+                material,
+                plant,
+                safe_text(
+                    row.get("Company Code")
+                ),
+                valuation,
+                safe_float(
+                    row.get("Price (USD)")
+                ),
+                safe_float(
+                    row.get("Stock Value (USD)")
+                ),
+                safe_float(
+                    row.get("Stock Quantity")
+                ),
+                safe_text(
+                    row.get("Price Controller")
+                ),
+                safe_text(
+                    row.get("Retrieved At")
+                )
+            )
+        )
 
+    if not records:
+        return 0
 
-# ==========================================================
-# DATA ACCESS
-# ==========================================================
+    with get_connection() as conn:
 
-# The DataFrame "df" contains the selected page.
-#
-# For additional inventory analysis, use SQL queries
-# to retrieve the required records directly.
-#
-# Example:
-#
-# material_df = load_data("material_overview")
-#
-# mrp_df = load_data("planned_orders")
-#
-# These examples retrieve the first 1,000 records
-# unless the limit is changed.
+        conn.executemany
