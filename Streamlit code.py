@@ -1,37 +1,55 @@
 import streamlit as st
 import pandas as pd
+from io import BytesIO
 
-# ==========================================
+# ============================================================
 # PAGE CONFIGURATION
-# ==========================================
+# ============================================================
 
 st.set_page_config(
-    page_title="WO & Procurement Tracking",
+    page_title="Material & Procurement Tracking Dashboard",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# ==========================================
-# APPLICATION TITLE
-# ==========================================
+# ============================================================
+# CUSTOM CSS
+# ============================================================
 
-st.title("📊 WO & Procurement Tracking Dashboard")
+st.markdown("""
+<style>
+    .main-title {
+        font-size: 30px;
+        font-weight: bold;
+        color: #1F4E79;
+        margin-bottom: 5px;
+    }
 
-st.markdown(
-    """
-    Upload the five required Excel reports using the sidebar
-    to begin Work Order, Material, PR, and PO analysis.
-    """
-)
+    .subtitle {
+        font-size: 15px;
+        color: #666666;
+        margin-bottom: 25px;
+    }
 
-st.divider()
+    div[data-testid="stMetric"] {
+        background-color: #F0F4F8;
+        border-radius: 10px;
+        padding: 15px;
+        border: 1px solid #DCE3EA;
+    }
 
-# ==========================================
-# REQUIRED EXCEL FILES
-# ==========================================
+    div[data-testid="stMetricLabel"] {
+        color: #34495E;
+    }
+</style>
+""", unsafe_allow_html=True)
 
-required_files = {
+# ============================================================
+# SESSION STATE
+# ============================================================
+
+FILE_CATEGORIES = {
     "Tracking WO": "tracking_wo",
     "Material Overview per Plant": "material_plant",
     "Material Overview per Price and Valuation Type": "material_price",
@@ -39,244 +57,355 @@ required_files = {
     "Tracking PO": "tracking_po"
 }
 
-# ==========================================
-# SESSION STATE
-# ==========================================
-
 if "uploaded_data" not in st.session_state:
     st.session_state.uploaded_data = {}
 
-if "processed" not in st.session_state:
-    st.session_state.processed = False
+# ============================================================
+# EXCEL EXPORT FUNCTION
+# ============================================================
 
-# ==========================================
-# SIDEBAR - FILE UPLOAD SECTION
-# ==========================================
+def convert_df_to_excel(df):
 
-uploaded_files = {}
+    output = BytesIO()
 
-with st.sidebar:
-
-    st.title("📁 Import Excel Files")
-
-    st.markdown("Upload the five required reports.")
-
-    st.divider()
-
-    for file_name, file_key in required_files.items():
-
-        st.subheader(file_name)
-
-        uploaded_file = st.file_uploader(
-            f"Upload {file_name}",
-            type=["xlsx", "xls"],
-            key=file_key
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        df.to_excel(
+            writer,
+            index=False,
+            sheet_name="Filtered Data"
         )
 
-        if uploaded_file is not None:
+    return output.getvalue()
 
-            uploaded_files[file_key] = uploaded_file
+# ============================================================
+# EXCEL FILE READING
+# ============================================================
 
-            st.success(f"✅ {uploaded_file.name}")
+@st.cache_data(show_spinner=False)
+def load_excel_file(file_bytes, file_name, sheet_name):
 
-        else:
+    file_buffer = BytesIO(file_bytes)
 
-            st.warning("⚠️ Not uploaded")
-
-    # ======================================
-    # SIDEBAR UPLOAD PROGRESS
-    # ======================================
-
-    st.divider()
-
-    st.subheader("📈 Upload Progress")
-
-    total_files = len(required_files)
-    uploaded_count = len(uploaded_files)
-
-    progress = uploaded_count / total_files
-
-    st.progress(progress)
-
-    st.info(
-        f"{uploaded_count} of {total_files} files uploaded"
+    engine = (
+        "xlrd"
+        if file_name.lower().endswith(".xls")
+        else "openpyxl"
     )
 
-    # ======================================
-    # SIDEBAR PROCESS BUTTON
-    # ======================================
+    df = pd.read_excel(
+        file_buffer,
+        sheet_name=sheet_name,
+        engine=engine
+    )
 
-    if uploaded_count == total_files:
+    return df
 
-        process_button = st.button(
-            "🚀 Process Excel Files",
-            type="primary",
-            use_container_width=True
-        )
 
-    else:
+@st.cache_data(show_spinner=False)
+def get_excel_sheets(file_bytes, file_name):
 
-        process_button = False
+    engine = (
+        "xlrd"
+        if file_name.lower().endswith(".xls")
+        else "openpyxl"
+    )
 
-        st.warning("Upload all five files to continue.")
+    excel_file = pd.ExcelFile(
+        BytesIO(file_bytes),
+        engine=engine
+    )
 
-# ==========================================
-# RESET PROCESSED DATA IF FILES CHANGE
-# ==========================================
+    return excel_file.sheet_names
 
-file_signatures = {
-    key: (file.name, file.size)
-    for key, file in uploaded_files.items()
-}
+# ============================================================
+# FILE MANAGEMENT FUNCTION
+# ============================================================
 
-if st.session_state.get("file_signatures") != file_signatures:
-    st.session_state.processed = False
-    st.session_state.uploaded_data = {}
-    st.session_state.file_signatures = file_signatures
+def file_management_tab(tab_name, storage_key):
 
-# ==========================================
-# MAIN PAGE - PROCESS EXCEL FILES
-# ==========================================
+    st.subheader(tab_name)
 
-st.header("📊 Data Processing")
+    st.markdown(
+        f"Upload and manage the Excel dataset for **{tab_name}**."
+    )
 
-if process_button:
+    uploaded_file = st.file_uploader(
+        "Upload Excel File",
+        type=["xlsx", "xls"],
+        key=f"upload_{storage_key}"
+    )
 
-    st.session_state.uploaded_data = {}
-    st.session_state.processed = False
+    # --------------------------------------------------------
+    # UPLOAD FILE
+    # --------------------------------------------------------
 
-    with st.spinner("Reading Excel files..."):
+    if uploaded_file is not None:
+
+        file_bytes = uploaded_file.getvalue()
 
         try:
 
-            for file_name, file_key in required_files.items():
+            sheet_names = get_excel_sheets(
+                file_bytes,
+                uploaded_file.name
+            )
 
-                uploaded_file = uploaded_files[file_key]
+            selected_sheet = st.selectbox(
+                "Select Excel Worksheet",
+                sheet_names,
+                key=f"sheet_{storage_key}"
+            )
 
-                uploaded_file.seek(0)
+            if st.button(
+                "Import / Update Data",
+                key=f"import_{storage_key}",
+                type="primary"
+            ):
 
-                excel_file = pd.ExcelFile(uploaded_file)
+                with st.spinner("Importing Excel data..."):
 
-                sheets = {}
-
-                for sheet in excel_file.sheet_names:
-
-                    df = pd.read_excel(
-                        excel_file,
-                        sheet_name=sheet
+                    df = load_excel_file(
+                        file_bytes,
+                        uploaded_file.name,
+                        selected_sheet
                     )
 
-                    sheets[sheet] = df
+                    st.session_state.uploaded_data[storage_key] = {
+                        "data": df,
+                        "filename": uploaded_file.name,
+                        "sheet": selected_sheet
+                    }
 
-                st.session_state.uploaded_data[file_key] = sheets
-
-            st.session_state.processed = True
-
-            st.success(
-                "✅ All five Excel files processed successfully!"
-            )
+                st.success(
+                    f"{uploaded_file.name} imported successfully!"
+                )
 
         except Exception as e:
 
-            st.session_state.uploaded_data = {}
-            st.session_state.processed = False
-            st.error(f"Error processing files: {e}")
+            st.error(f"Error reading Excel file: {e}")
 
-# ==========================================
-# MAIN PAGE - DATA PREVIEW
-# ==========================================
+    # --------------------------------------------------------
+    # DISPLAY IMPORTED DATA
+    # --------------------------------------------------------
 
-if st.session_state.processed:
+    if storage_key in st.session_state.uploaded_data:
+
+        stored_info = st.session_state.uploaded_data[storage_key]
+
+        df = stored_info["data"]
+
+        st.divider()
+
+        st.success(
+            f"Active dataset: {stored_info['filename']}"
+        )
+
+        st.caption(
+            f"Worksheet: {stored_info['sheet']}"
+        )
+
+        # ----------------------------------------------------
+        # KPI METRICS
+        # ----------------------------------------------------
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric(
+                "Total Records",
+                f"{len(df):,}"
+            )
+
+        with col2:
+            st.metric(
+                "Total Columns",
+                len(df.columns)
+            )
+
+        with col3:
+            st.metric(
+                "Missing Values",
+                f"{df.isna().sum().sum():,}"
+            )
+
+        st.divider()
+
+        # ----------------------------------------------------
+        # DATA FILTERING
+        # ----------------------------------------------------
+
+        st.markdown("### 🔎 Search & Filter")
+
+        filter_col1, filter_col2 = st.columns([1, 2])
+
+        with filter_col1:
+
+            selected_column = st.selectbox(
+                "Select Column",
+                ["All Columns"] + df.columns.tolist(),
+                key=f"filter_column_{storage_key}"
+            )
+
+        with filter_col2:
+
+            search_value = st.text_input(
+                "Search Value",
+                placeholder="Enter a value to search...",
+                key=f"search_{storage_key}"
+            )
+
+        filtered_df = df.copy()
+
+        if search_value:
+
+            if selected_column == "All Columns":
+
+                mask = (
+                    filtered_df
+                    .astype(str)
+                    .apply(
+                        lambda col: col.str.contains(
+                            search_value,
+                            case=False,
+                            na=False,
+                            regex=False
+                        )
+                    )
+                    .any(axis=1)
+                )
+
+                filtered_df = filtered_df[mask]
+
+            else:
+
+                mask = (
+                    filtered_df[selected_column]
+                    .astype(str)
+                    .str.contains(
+                        search_value,
+                        case=False,
+                        na=False,
+                        regex=False
+                    )
+                )
+
+                filtered_df = filtered_df[mask]
+
+        # ----------------------------------------------------
+        # DATA PREVIEW
+        # ----------------------------------------------------
+
+        st.markdown("### 📋 Data Preview")
+
+        st.caption(
+            f"Displaying {len(filtered_df):,} of {len(df):,} records"
+        )
+
+        st.dataframe(
+            filtered_df,
+            use_container_width=True,
+            hide_index=True,
+            height=450
+        )
+
+        # ----------------------------------------------------
+        # DOWNLOAD DATA
+        # ----------------------------------------------------
+
+        st.markdown("### 📥 Export Data")
+
+        excel_data = convert_df_to_excel(filtered_df)
+
+        st.download_button(
+            label="Download Filtered Excel",
+            data=excel_data,
+            file_name=f"{storage_key}_filtered.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            key=f"download_{storage_key}"
+        )
+
+        # ----------------------------------------------------
+        # REMOVE DATA
+        # ----------------------------------------------------
+
+        st.divider()
+
+        if st.button(
+            "🗑️ Remove Imported Dataset",
+            key=f"remove_{storage_key}"
+        ):
+
+            del st.session_state.uploaded_data[storage_key]
+
+            st.rerun()
+
+    else:
+
+        st.info(
+            "No dataset imported yet. Upload an Excel file to begin."
+        )
+
+# ============================================================
+# SIDEBAR
+# ============================================================
+
+with st.sidebar:
+
+    st.title("📊 Data Management")
+
+    st.markdown(
+        "Material, Work Order and Procurement Tracking"
+    )
 
     st.divider()
 
-    st.header("🔎 Excel Data Preview")
+    st.subheader("Dataset Status")
 
-    selected_report = st.selectbox(
-        "Select Report",
-        list(required_files.keys())
+    for name, key in FILE_CATEGORIES.items():
+
+        if key in st.session_state.uploaded_data:
+
+            st.success(f"✅ {name}")
+
+        else:
+
+            st.warning(f"⚪ {name}")
+
+    st.divider()
+
+    imported_count = sum(
+        key in st.session_state.uploaded_data
+        for key in FILE_CATEGORIES.values()
     )
 
-    selected_key = required_files[selected_report]
-
-    sheets = st.session_state.uploaded_data[selected_key]
-
-    selected_sheet = st.selectbox(
-        "Select Worksheet",
-        list(sheets.keys())
+    st.metric(
+        "Datasets Imported",
+        f"{imported_count} / 5"
     )
 
-    df = sheets[selected_sheet]
+# ============================================================
+# MAIN DASHBOARD
+# ============================================================
 
-    # ======================================
-    # DATA INFORMATION
-    # ======================================
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        st.metric(
-            "Total Rows",
-            f"{len(df):,}"
-        )
-
-    with col2:
-        st.metric(
-            "Total Columns",
-            len(df.columns)
-        )
-
-    with col3:
-        st.metric(
-            "Worksheets",
-            len(sheets)
-        )
-
-    # ======================================
-    # DATA TABLE
-    # ======================================
-
-    st.subheader("Data Preview")
-
-    st.dataframe(
-        df.head(100),
-        use_container_width=True
-    )
-
-    # ======================================
-    # COLUMN INFORMATION
-    # ======================================
-
-    with st.expander("View Column Names"):
-
-        st.write(df.columns.tolist())
-
-    # ======================================
-    # DOWNLOAD DATA
-    # ======================================
-
-    csv = df.to_csv(index=False).encode("utf-8-sig")
-
-    st.download_button(
-        label="⬇️ Download Selected Data as CSV",
-        data=csv,
-        file_name=f"{selected_key}_{selected_sheet}.csv",
-        mime="text/csv"
-    )
-
-else:
-
-    st.info(
-        "👈 Upload all five Excel files in the sidebar "
-        "and click 'Process Excel Files' to begin."
-    )
-
-# ==========================================
-# FOOTER
-# ==========================================
-
-st.divider()
-
-st.caption(
-    "WO & Procurement Tracking System | Streamlit"
+st.markdown(
+    '<div class="main-title">'
+    'Material & Procurement Tracking Dashboard'
+    '</div>',
+    unsafe_allow_html=True
 )
+
+st.markdown(
+    '<div class="subtitle">'
+    'Centralized Excel Data Management Platform'
+    '</div>',
+    unsafe_allow_html=True
+)
+
+# ============================================================
+# CREATE FIVE TABS
+# ============================================================
+
+tab1, tab2, tab3, tab4, tab5 = st.tabs
