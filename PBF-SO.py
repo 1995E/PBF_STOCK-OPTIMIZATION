@@ -1,29 +1,20 @@
 import os
-import re
-import time
 import requests
 import pandas as pd
 import streamlit as st
 
-from requests.exceptions import (
-    HTTPError,
-    ConnectionError,
-    Timeout,
-    RequestException,
-)
-
 # ============================================================
-# PAGE CONFIGURATION
+# STREAMLIT CONFIGURATION
 # ============================================================
 
 st.set_page_config(
-    page_title="PBF Stock Optimization",
-    page_icon="📦",
-    layout="wide",
+    page_title="Material Price Import",
+    page_icon="💰",
+    layout="wide"
 )
 
-st.title("📦 PBF Stock Optimization")
-st.caption("MRP Material Price Integration | Angola")
+st.title("💰 Material Price Import")
+st.caption("Import material prices from Angola MRP API")
 
 
 # ============================================================
@@ -36,443 +27,273 @@ API_URL = (
 )
 
 COUNTRY = "Angola"
-
-DEFAULT_PAGE_SIZE = 100
-
+PAGE_SIZE = 100
 MAX_PAGES = 500
-
-REQUEST_TIMEOUT = 60
+TIMEOUT = 60
 
 
 # ============================================================
-# SECURE TOKEN MANAGEMENT
+# AUTHENTICATION
 # ============================================================
 
-def get_secret(name, default=None):
-    """
-    Retrieve configuration from Streamlit Secrets
-    or environment variables.
-    """
+def get_token():
 
     try:
-        value = st.secrets.get(name, default)
+        token = st.secrets.get("API_BEARER_TOKEN", "")
     except Exception:
-        value = os.getenv(name, default)
+        token = os.getenv("API_BEARER_TOKEN", "")
 
-    return value
-
-
-def get_access_token():
-
-    token = get_secret("API_BEARER_TOKEN", "")
-
-    if token:
-        return str(token).replace("Bearer ", "").strip()
-
-    return ""
+    return str(token).removeprefix("Bearer ").strip()
 
 
 # ============================================================
-# API HEADERS
+# PRICE CONVERSION
 # ============================================================
 
-def build_headers(token):
+def convert_price(value):
 
-    return {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
+    if value is None:
+        return None
 
+    if isinstance(value, (int, float)):
+        return float(value)
 
-# ============================================================
-# API REQUEST PAYLOAD
-# ============================================================
+    value = str(value).strip()
 
-def build_payload(offset=0, count=100):
+    if not value:
+        return None
 
-    return {
-        "country": COUNTRY,
-        "currentFilters": [],
-        "apiName": None,
-        "viewName": None,
-        "offset": offset,
-        "count": count,
-        "sortColumn": None,
-        "sortDirection": None,
-    }
+    value = value.replace(" ", "")
+    value = value.replace("\u00a0", "")
+    value = value.replace("\u202f", "")
 
+    if "," in value and "." in value:
 
-# ============================================================
-# SAFE API REQUEST
-# ============================================================
+        if value.rfind(",") > value.rfind("."):
+            value = value.replace(".", "")
+            value = value.replace(",", ".")
+        else:
+            value = value.replace(",", "")
 
-def request_api(session, token, offset, count):
-
-    payload = build_payload(
-        offset=offset,
-        count=count,
-    )
+    elif "," in value:
+        value = value.replace(",", ".")
 
     try:
-
-        response = session.post(
-            API_URL,
-            json=payload,
-            headers=build_headers(token),
-            timeout=REQUEST_TIMEOUT,
-        )
-
-        # ----------------------------------------------------
-        # AUTHENTICATION ERRORS
-        # ----------------------------------------------------
-
-        if response.status_code == 401:
-
-            return None, (
-                "HTTP 401: Authentication failed. "
-                "The Bearer Token may be expired or invalid."
-            )
-
-        if response.status_code == 403:
-
-            return None, (
-                "HTTP 403: Access forbidden. "
-                "Check API permissions, VPN, or corporate "
-                "network restrictions."
-            )
-
-        if response.status_code == 404:
-
-            return None, (
-                "HTTP 404: API endpoint not found. "
-                "Verify the endpoint URL."
-            )
-
-        if response.status_code == 429:
-
-            return None, (
-                "HTTP 429: Too many requests. "
-                "The API rate limit has been reached."
-            )
-
-        if response.status_code >= 500:
-
-            return None, (
-                f"HTTP {response.status_code}: "
-                "The API server returned an internal error."
-            )
-
-        # ----------------------------------------------------
-        # OTHER HTTP ERRORS
-        # ----------------------------------------------------
-
-        response.raise_for_status()
-
-        # ----------------------------------------------------
-        # JSON RESPONSE
-        # ----------------------------------------------------
-
-        try:
-
-            data = response.json()
-
-        except ValueError:
-
-            return None, (
-                "The API returned a response that "
-                "is not valid JSON."
-            )
-
-        return data, None
-
-    except Timeout:
-
-        return None, (
-            "Connection timeout. "
-            "The API server did not respond within "
-            f"{REQUEST_TIMEOUT} seconds."
-        )
-
-    except ConnectionError:
-
-        return None, (
-            "Connection failed. "
-            "The API may only be accessible through "
-            "the corporate network or VPN."
-        )
-
-    except HTTPError as error:
-
-        status = (
-            error.response.status_code
-            if error.response is not None
-            else "Unknown"
-        )
-
-        return None, (
-            f"HTTP {status}: The API rejected the request."
-        )
-
-    except RequestException as error:
-
-        return None, (
-            f"API request failed: {type(error).__name__}"
-        )
+        return float(value)
+    except ValueError:
+        return None
 
 
 # ============================================================
-# EXTRACT RECORDS FROM JSON
+# EXTRACT API RECORDS
 # ============================================================
 
-def extract_records(data):
+def extract_records(response_data):
 
-    if isinstance(data, list):
+    if isinstance(response_data, list):
+        return response_data
 
-        return data
+    if isinstance(response_data, dict):
 
-    if isinstance(data, dict):
-
-        possible_keys = [
+        for key in [
             "data",
             "items",
             "results",
             "records",
             "content",
-            "rows",
-            "list",
-        ]
+            "rows"
+        ]:
 
-        for key in possible_keys:
-
-            value = data.get(key)
+            value = response_data.get(key)
 
             if isinstance(value, list):
                 return value
 
             if isinstance(value, dict):
+                records = extract_records(value)
 
-                nested = extract_records(value)
+                if records:
+                    return records
 
-                if nested:
-                    return nested
-
-        # Single material record
-        if "materialNumber" in data:
-            return [data]
+        if "materialNumber" in response_data:
+            return [response_data]
 
     return []
 
 
 # ============================================================
-# RETRIEVE ALL MRP RECORDS
+# IMPORT MATERIAL PRICES
 # ============================================================
 
-def fetch_all_mrp_data(
-    token,
-    page_size=100,
-    max_pages=500,
-):
+def import_material_prices(token):
 
-    all_records = []
+    material_prices = []
 
-    offset = 0
-
-    pages_loaded = 0
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    }
 
     progress = st.progress(0)
-
     status = st.empty()
 
     with requests.Session() as session:
 
-        for page in range(max_pages):
+        for page in range(MAX_PAGES):
+
+            offset = page * PAGE_SIZE
+
+            payload = {
+                "country": COUNTRY,
+                "currentFilters": [],
+                "apiName": None,
+                "viewName": None,
+                "offset": offset,
+                "count": PAGE_SIZE,
+                "sortColumn": None,
+                "sortDirection": None
+            }
 
             status.info(
-                f"Loading MRP records... "
-                f"Page {page + 1}"
+                f"Importing material prices: page {page + 1}"
             )
 
-            data, error = request_api(
-                session=session,
-                token=token,
-                offset=offset,
-                count=page_size,
-            )
+            try:
 
-            if error:
+                response = session.post(
+                    API_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=TIMEOUT
+                )
 
-                progress.empty()
-                status.empty()
+                if response.status_code == 401:
+                    st.error(
+                        "HTTP 401: Invalid or expired Bearer Token."
+                    )
+                    return None
 
-                return all_records, error, False
+                if response.status_code == 403:
+                    st.error(
+                        "HTTP 403: Access denied. "
+                        "Check your API permissions or "
+                        "corporate network access."
+                    )
+                    return None
+
+                if not response.ok:
+                    st.error(
+                        f"API request failed: HTTP "
+                        f"{response.status_code}"
+                    )
+                    return None
+
+                data = response.json()
+
+            except requests.exceptions.Timeout:
+
+                st.error("API request timed out.")
+                return None
+
+            except requests.exceptions.ConnectionError:
+
+                st.error(
+                    "Unable to connect to the API. "
+                    "Check network or VPN restrictions."
+                )
+                return None
+
+            except requests.exceptions.RequestException as error:
+
+                st.error(
+                    f"API connection error: "
+                    f"{type(error).__name__}"
+                )
+                return None
+
+            except ValueError:
+
+                st.error("Invalid JSON response from API.")
+                return None
 
             records = extract_records(data)
 
             if not records:
                 break
 
-            all_records.extend(records)
+            # =================================================
+            # EXTRACT ONLY MATERIAL NUMBER AND MATERIAL PRICE
+            # =================================================
 
-            pages_loaded += 1
+            for record in records:
+
+                if not isinstance(record, dict):
+                    continue
+
+                material_number = record.get(
+                    "materialNumber"
+                )
+
+                material_price = record.get(
+                    "materialPrice"
+                )
+
+                if material_number is None:
+                    continue
+
+                material_prices.append({
+                    "Material Number": str(material_number).strip(),
+                    "Material Price": convert_price(material_price)
+                })
 
             progress.progress(
-                min(
-                    (page + 1) / max_pages,
-                    1.0,
-                )
+                min((page + 1) / MAX_PAGES, 1.0)
             )
 
-            if len(records) < page_size:
+            if len(records) < PAGE_SIZE:
                 break
 
-            offset += page_size
-
-            time.sleep(0.05)
+        else:
+            st.warning(
+                "Maximum page limit reached. "
+                "The dataset may be incomplete."
+            )
 
     progress.empty()
     status.empty()
 
-    complete = (
-        pages_loaded < max_pages
-        or (
-            pages_loaded > 0
-            and len(records) < page_size
-        )
-    )
-
-    return all_records, None, complete
-
-
-# ============================================================
-# CONVERT EUROPEAN NUMBER FORMAT
-# ============================================================
-
-def convert_price(value):
-
-    if pd.isna(value):
-        return None
-
-    if isinstance(value, (int, float)):
-        return float(value)
-
-    text = str(value).strip()
-
-    if not text:
-        return None
-
-    text = text.replace("\u00a0", "")
-    text = text.replace("\u202f", "")
-    text = text.replace(" ", "")
-
-    # European format: 2.625,00
-    if "," in text and "." in text:
-
-        if text.rfind(",") > text.rfind("."):
-
-            text = text.replace(".", "")
-            text = text.replace(",", ".")
-
-        else:
-
-            text = text.replace(",", "")
-
-    elif "," in text:
-
-        text = text.replace(",", ".")
-
-    try:
-
-        return float(text)
-
-    except ValueError:
-
-        return None
-
-
-# ============================================================
-# PREPARE MRP DATAFRAME
-# ============================================================
-
-def prepare_dataframe(records):
-
-    df = pd.DataFrame(records)
-
-    if df.empty:
-        return df
-
-    # --------------------------------------------------------
-    # NUMERIC CONVERSION
-    # --------------------------------------------------------
-
-    numeric_columns = [
-        "materialPrice",
-        "plannedOrderCost",
-        "qty",
-        "historicConsumptionY0",
-        "historicConsumptionY1",
-        "historicConsumptionY2",
-        "historicConsumptionY3",
-    ]
-
-    for column in numeric_columns:
-
-        if column in df.columns:
-
-            df[column] = df[column].apply(
-                convert_price
-            )
-
-    # --------------------------------------------------------
-    # CALCULATED VALUE
-    # --------------------------------------------------------
-
-    if (
-        "qty" in df.columns
-        and "materialPrice" in df.columns
-    ):
-
-        df["Calculated Order Value"] = (
-            df["qty"] * df["materialPrice"]
+    if not material_prices:
+        return pd.DataFrame(
+            columns=["Material Number", "Material Price"]
         )
 
-    # --------------------------------------------------------
-    # RENAME COLUMNS
-    # --------------------------------------------------------
+    df = pd.DataFrame(material_prices)
 
-    rename_columns = {
-        "poNumber": "Planned Order N°",
-        "openingDate": "Opening Date",
-        "plant": "Plant",
-        "materialNumber": "Material N°",
-        "materialGroup": "Material Group",
-        "qty": "Qty",
-        "plannedOrderCost": "Planned Order Price",
-        "discipline": "Discipline",
-        "gest": "Gest.",
-        "manufacturerName": "Manufacturer",
-        "recommendation": "Recommendation",
-        "qtyBlockedForLitigations": "Blocked Qty",
-        "validation": "Next Validation",
-        "plannedOrderStatus": "Planned Order Status",
-        "closedDate": "Closed Date",
-        "materialDescription": "Material Description",
-        "materialPrice": "Material Price",
-        "fasdOther": "FASD",
-        "historicConsumptionY0": "Historic Consumption Y0",
-        "historicConsumptionY1": "Historic Consumption Y1",
-        "historicConsumptionY2": "Historic Consumption Y2",
-        "historicConsumptionY3": "Historic Consumption Y3",
-        "validationStatus": "Validation Status",
-        "validatedBy": "Validated By",
-    }
+    # Remove records without material number
+    df = df[
+        df["Material Number"].ne("")
+    ].copy()
 
-    df.rename(
-        columns=rename_columns,
-        inplace=True,
+    # Remove duplicate material-price combinations
+    df = df.drop_duplicates(
+        subset=["Material Number", "Material Price"]
     )
+
+    df = df.sort_values(
+        by="Material Number"
+    ).reset_index(drop=True)
 
     return df
+
+
+# ============================================================
+# SESSION STATE
+# ============================================================
+
+if "material_prices" not in st.session_state:
+
+    st.session_state.material_prices = pd.DataFrame()
 
 
 # ============================================================
@@ -481,485 +302,189 @@ def prepare_dataframe(records):
 
 with st.sidebar:
 
-    st.header("⚙️ API Configuration")
+    st.header("⚙️ API Settings")
 
-    st.write("Endpoint")
+    token = get_token()
 
-    st.code(
-        "/api/v1/mrp/list",
-        language=None,
-    )
+    if token:
 
-    token_from_secrets = get_access_token()
-
-    if token_from_secrets:
-
-        st.success(
-            "Bearer Token loaded from Streamlit Secrets."
-        )
-
-        token = token_from_secrets
+        st.success("Bearer Token configured.")
 
     else:
 
         token = st.text_input(
             "Bearer Token",
-            type="password",
-            help=(
-                "Enter your API Bearer Token. "
-                "For production, configure "
-                "API_BEARER_TOKEN in Streamlit Secrets."
-            ),
+            type="password"
         )
 
     st.divider()
 
-    page_size = st.selectbox(
-        "Records per API request",
-        options=[25, 50, 100, 200, 500],
-        index=2,
-    )
-
-    max_pages = st.number_input(
-        "Maximum API pages",
-        min_value=1,
-        max_value=1000,
-        value=100,
-        step=10,
-    )
-
-    load_button = st.button(
-        "🔄 Import MRP Data",
+    import_button = st.button(
+        "🔄 Import Material Prices",
         type="primary",
-        use_container_width=True,
+        use_container_width=True
     )
 
     if st.button(
-        "🗑️ Clear Imported Data",
-        use_container_width=True,
+        "Clear Data",
+        use_container_width=True
     ):
 
-        st.session_state.pop(
-            "mrp_dataframe",
-            None,
-        )
-
+        st.session_state.material_prices = pd.DataFrame()
         st.rerun()
 
 
 # ============================================================
-# INITIALIZE SESSION STATE
+# IMPORT PROCESS
 # ============================================================
 
-if "mrp_dataframe" not in st.session_state:
-
-    st.session_state.mrp_dataframe = pd.DataFrame()
-
-
-# ============================================================
-# IMPORT DATA
-# ============================================================
-
-if load_button:
+if import_button:
 
     if not token:
 
         st.error(
-            "Bearer Token is missing. "
-            "Configure API_BEARER_TOKEN in "
-            "Streamlit Secrets or enter it "
-            "in the sidebar."
+            "Please configure your API Bearer Token."
         )
 
     else:
 
-        with st.spinner(
-            "Connecting to the MRP API..."
-        ):
+        with st.spinner("Importing material prices..."):
 
-            records, error, complete = fetch_all_mrp_data(
-                token=token,
-                page_size=page_size,
-                max_pages=int(max_pages),
-            )
+            df = import_material_prices(token)
 
-        if error:
+        if df is not None:
 
-            st.error(error)
-
-            if records:
-
-                st.warning(
-                    f"{len(records):,} records were retrieved "
-                    "before the request failed. "
-                    "These partial records have not replaced "
-                    "the previous dataset."
-                )
-
-        elif records:
-
-            df = prepare_dataframe(records)
-
-            st.session_state.mrp_dataframe = df
+            st.session_state.material_prices = df
 
             st.success(
-                f"{len(df):,} MRP records imported successfully."
-            )
-
-            if not complete:
-
-                st.warning(
-                    "The maximum page limit was reached. "
-                    "The imported dataset may be incomplete."
-                )
-
-        else:
-
-            st.warning(
-                "The API returned no MRP records."
+                f"{len(df):,} material-price records "
+                "imported successfully."
             )
 
 
 # ============================================================
-# MAIN DASHBOARD
+# DISPLAY MATERIAL PRICES
 # ============================================================
 
-df = st.session_state.mrp_dataframe
+df = st.session_state.material_prices
 
-if df.empty:
+if not df.empty:
 
-    st.info(
-        "No MRP data loaded. "
-        "Configure your API authentication "
-        "and click 'Import MRP Data'."
-    )
+    st.divider()
 
-    st.stop()
+    col1, col2, col3 = st.columns(3)
 
+    with col1:
 
-# ============================================================
-# FILTERS
-# ============================================================
-
-st.subheader("🔎 Material Filters")
-
-filtered_df = df.copy()
-
-col1, col2, col3 = st.columns(3)
-
-with col1:
-
-    if "Plant" in filtered_df.columns:
-
-        plants = sorted(
-            filtered_df["Plant"]
-            .dropna()
-            .astype(str)
-            .unique()
-            .tolist()
+        st.metric(
+            "Unique Materials",
+            f"{df['Material Number'].nunique():,}"
         )
 
-        selected_plants = st.multiselect(
-            "Plant",
-            options=plants,
+    with col2:
+
+        st.metric(
+            "Material-Price Records",
+            f"{len(df):,}"
         )
 
-        if selected_plants:
+    with col3:
 
-            filtered_df = filtered_df[
-                filtered_df["Plant"]
-                .astype(str)
-                .isin(selected_plants)
-            ]
-
-
-with col2:
-
-    if "Material N°" in filtered_df.columns:
-
-        material_search = st.text_input(
-            "Material Number",
-            placeholder="Search material...",
+        st.metric(
+            "Average Material Price",
+            f"{df['Material Price'].mean():,.2f}"
         )
 
-        if material_search:
+    st.divider()
 
-            filtered_df = filtered_df[
-                filtered_df["Material N°"]
-                .astype(str)
-                .str.contains(
-                    material_search,
-                    case=False,
-                    regex=False,
-                    na=False,
-                )
-            ]
-
-
-with col3:
-
-    if "Material Description" in filtered_df.columns:
-
-        description_search = st.text_input(
-            "Material Description",
-            placeholder="Search description...",
-        )
-
-        if description_search:
-
-            filtered_df = filtered_df[
-                filtered_df["Material Description"]
-                .astype(str)
-                .str.contains(
-                    description_search,
-                    case=False,
-                    regex=False,
-                    na=False,
-                )
-            ]
-
-
-# ============================================================
-# KPI CALCULATIONS
-# ============================================================
-
-st.divider()
-
-total_records = len(filtered_df)
-
-total_materials = (
-    filtered_df["Material N°"].nunique()
-    if "Material N°" in filtered_df.columns
-    else 0
-)
-
-total_order_value = (
-    filtered_df["Planned Order Price"].sum()
-    if "Planned Order Price" in filtered_df.columns
-    else 0
-)
-
-average_material_price = (
-    filtered_df["Material Price"].mean()
-    if "Material Price" in filtered_df.columns
-    else 0
-)
-
-kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-
-with kpi1:
-
-    st.metric(
-        "MRP Records",
-        f"{total_records:,}",
+    search = st.text_input(
+        "🔎 Search Material Number"
     )
 
-with kpi2:
+    filtered_df = df.copy()
 
-    st.metric(
-        "Unique Materials",
-        f"{total_materials:,}",
-    )
+    if search:
 
-with kpi3:
-
-    st.metric(
-        "Total Planned Order Value",
-        f"{total_order_value:,.2f}",
-    )
-
-with kpi4:
-
-    st.metric(
-        "Average Material Price",
-        f"{average_material_price:,.2f}",
-    )
-
-
-# ============================================================
-# MATERIAL PRICE TABLE
-# ============================================================
-
-st.divider()
-
-st.subheader("💰 Material Price Information")
-
-preferred_columns = [
-    "Planned Order N°",
-    "Plant",
-    "Material N°",
-    "Material Description",
-    "Qty",
-    "Material Price",
-    "Planned Order Price",
-    "Calculated Order Value",
-    "Discipline",
-    "Gest.",
-    "Recommendation",
-    "Planned Order Status",
-    "FASD",
-]
-
-available_columns = [
-    column
-    for column in preferred_columns
-    if column in filtered_df.columns
-]
-
-display_df = filtered_df[
-    available_columns
-].copy()
-
-column_config = {}
-
-for column in [
-    "Material Price",
-    "Planned Order Price",
-    "Calculated Order Value",
-]:
-
-    if column in display_df.columns:
-
-        column_config[column] = (
-            st.column_config.NumberColumn(
-                column,
-                format="%.2f",
+        filtered_df = filtered_df[
+            filtered_df["Material Number"]
+            .str.contains(
+                search,
+                case=False,
+                regex=False,
+                na=False
             )
-        )
+        ]
 
-st.dataframe(
-    display_df,
-    use_container_width=True,
-    hide_index=True,
-    column_config=column_config,
-)
-
-
-# ============================================================
-# MATERIAL PRICE ANALYSIS
-# ============================================================
-
-st.divider()
-
-st.subheader("📊 Material Price Analysis")
-
-if (
-    "Material N°" in filtered_df.columns
-    and "Material Price" in filtered_df.columns
-):
-
-    price_analysis = (
-        filtered_df
-        .groupby(
-            "Material N°",
-            dropna=False,
-        )
-        .agg(
-            Minimum_Price=(
-                "Material Price",
-                "min",
-            ),
-            Maximum_Price=(
-                "Material Price",
-                "max",
-            ),
-            Average_Price=(
-                "Material Price",
-                "mean",
-            ),
-            Price_Records=(
-                "Material Price",
-                "count",
-            ),
-        )
-        .reset_index()
-    )
-
-    price_analysis["Price Difference"] = (
-        price_analysis["Maximum_Price"]
-        - price_analysis["Minimum_Price"]
-    )
+    st.subheader("Material Price List")
 
     st.dataframe(
-        price_analysis,
+        filtered_df,
         use_container_width=True,
         hide_index=True,
+        column_config={
+            "Material Number": st.column_config.TextColumn(
+                "Material Number"
+            ),
+            "Material Price": st.column_config.NumberColumn(
+                "Material Price",
+                format="%.2f"
+            )
+        }
     )
 
-    inconsistent_prices = price_analysis[
-        price_analysis["Price Difference"] > 0.01
+    # ========================================================
+    # CHECK PRICE DIFFERENCES
+    # ========================================================
+
+    price_counts = (
+        df.groupby("Material Number")["Material Price"]
+        .nunique()
+    )
+
+    inconsistent = price_counts[
+        price_counts > 1
     ]
 
-    if not inconsistent_prices.empty:
+    if not inconsistent.empty:
 
         st.warning(
-            f"{len(inconsistent_prices)} materials "
-            "have different prices across MRP records."
+            f"{len(inconsistent)} materials have "
+            "multiple different prices in the MRP data."
         )
 
-    else:
+        with st.expander("View Materials with Different Prices"):
 
-        st.success(
-            "No material price differences detected "
-            "in the imported records."
-        )
+            st.dataframe(
+                df[
+                    df["Material Number"].isin(
+                        inconsistent.index
+                    )
+                ],
+                use_container_width=True,
+                hide_index=True
+            )
 
+    # ========================================================
+    # EXPORT CSV
+    # ========================================================
 
-# ============================================================
-# EXPORT DATA
-# ============================================================
+    csv = filtered_df.to_csv(
+        index=False,
+        sep=";",
+        decimal=","
+    ).encode("utf-8-sig")
 
-st.divider()
-
-st.subheader("📥 Export Data")
-
-csv_data = filtered_df.to_csv(
-    index=False,
-    sep=";",
-    decimal=",",
-).encode("utf-8-sig")
-
-st.download_button(
-    label="Download MRP Data (CSV)",
-    data=csv_data,
-    file_name="MRP_Material_Prices_Angola.csv",
-    mime="text/csv",
-    use_container_width=True,
-)
-
-
-# ============================================================
-# API INFORMATION
-# ============================================================
-
-with st.expander("🔧 API Technical Information"):
-
-    st.write("**API Endpoint:**")
-
-    st.code(
-        API_URL,
-        language=None,
+    st.download_button(
+        "📥 Download Material Prices",
+        data=csv,
+        file_name="Material_Prices_Angola.csv",
+        mime="text/csv",
+        use_container_width=True
     )
 
-    st.write("**HTTP Method:** POST")
-
-    st.write("**Country:** Angola")
-
-    st.write("**Material Price JSON Field:**")
-
-    st.code(
-        "materialPrice",
-        language=None,
-    )
-
-    st.write("**Pagination:** offset / count")
-
-    st.write(
-        "**Authentication:** Bearer Token"
-    )
+else:
 
     st.info(
-        "Streamlit Session State retains imported data "
-        "during the current session. "
-        "It is not permanent database storage."
+        "Click 'Import Material Prices' to retrieve "
+        "material prices from the MRP API."
     )
