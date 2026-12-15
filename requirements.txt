@@ -9,3 +9,4 @@ Python-IO
 sqlalchemy
 psycopg2-binary
 requests
+xlrd
