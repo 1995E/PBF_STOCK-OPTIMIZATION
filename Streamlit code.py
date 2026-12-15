@@ -3,8 +3,6 @@ import pandas as pd
 from sqlalchemy import create_engine, text, inspect
 
 
-PAGE CONFIGURATION
-==========================================================
 st.set_page_config(
  page_title="Inventory Dashboard",
  page_icon="📊",
