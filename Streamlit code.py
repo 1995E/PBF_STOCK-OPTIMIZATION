@@ -8,9 +8,9 @@ st.set_page_config(
  page_icon="📊",
  layout="wide"
 )
-==========================================================
-SHARED DATABASE CONNECTION
-==========================================================
+
+
+
 DATABASE_URL = st.secrets["DATABASE_URL"]
 @st.cache_resource
 def get_engine():
@@ -23,16 +23,16 @@ def get_engine():
  )
 engine = get_engine()
 
-==========================================================
+
 DATABASE TABLES
-==========================================================
+
 TABLES = {
  "Material Overview": "material_overview",
  "MRP Review": "planned_orders"
 }
-==========================================================
-DATABASE FUNCTIONS
-==========================================================
+
+
+
 def table_exists(table_name):
  return inspect(engine).has_table(table_name)
 @st.cache_data(ttl=300)
@@ -72,9 +72,9 @@ def load_data(table_name, limit=1000, offset=0):
  columns=["_scef_row_id"],
  errors="ignore"
  )
-==========================================================
-NAVIGATION
-==========================================================
+
+
+
 st.title("Shared SCEF Inventory Dashboard")
 active_tab = st.segmented_control(
  "Select Dataset",
@@ -88,18 +88,17 @@ if active_tab is None:
  active_tab = "Material Overview"
 table_name = TABLES[active_tab]
 
-==========================================================
-DATABASE INFORMATION
-==========================================================
+
+
 total_records = get_record_count(table_name)
 st.metric(
  "Total Database Records",
  f"{total_records:,}"
 )
 
-==========================================================
-PAGINATION
-==========================================================
+
+
+
 PAGE_SIZE = 1000
 total_pages = max(
  1,
@@ -115,18 +114,16 @@ page_number = st.number_input(
 )
 offset = (page_number - 1) * PAGE_SIZE
 
-==========================================================
+
 LOAD DATA
-==========================================================
 df = load_data(
  table_name=table_name,
  limit=PAGE_SIZE,
  offset=offset
 )
 
-==========================================================
-DISPLAY
-==========================================================
+
+
 st.subheader(active_tab)
 st.dataframe(
  df,
@@ -135,13 +132,10 @@ st.dataframe(
  height=650
 )
 
-==========================================================
-MANUAL CACHE REFRESH
-==========================================================
+
+
+
 if st.button("Refresh Dashboard"):
  st.cache_data.clear()
  st.rerun()
 
-==========================================================
-DATA ACCESS
-==========================================================
