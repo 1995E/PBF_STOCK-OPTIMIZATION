@@ -535,4 +535,431 @@ with st.sidebar:
     )
 
     if st.button(
-        "🗑️ 
+        "🗑️ Clear Imported Data",
+        use_container_width=True,
+    ):
+
+        st.session_state.pop(
+            "mrp_dataframe",
+            None,
+        )
+
+        st.rerun()
+
+
+# ============================================================
+# INITIALIZE SESSION STATE
+# ============================================================
+
+if "mrp_dataframe" not in st.session_state:
+
+    st.session_state.mrp_dataframe = pd.DataFrame()
+
+
+# ============================================================
+# IMPORT DATA
+# ============================================================
+
+if load_button:
+
+    if not token:
+
+        st.error(
+            "Bearer Token is missing. "
+            "Configure API_BEARER_TOKEN in "
+            "Streamlit Secrets or enter it "
+            "in the sidebar."
+        )
+
+    else:
+
+        with st.spinner(
+            "Connecting to the MRP API..."
+        ):
+
+            records, error, complete = fetch_all_mrp_data(
+                token=token,
+                page_size=page_size,
+                max_pages=int(max_pages),
+            )
+
+        if error:
+
+            st.error(error)
+
+            if records:
+
+                st.warning(
+                    f"{len(records):,} records were retrieved "
+                    "before the request failed. "
+                    "These partial records have not replaced "
+                    "the previous dataset."
+                )
+
+        elif records:
+
+            df = prepare_dataframe(records)
+
+            st.session_state.mrp_dataframe = df
+
+            st.success(
+                f"{len(df):,} MRP records imported successfully."
+            )
+
+            if not complete:
+
+                st.warning(
+                    "The maximum page limit was reached. "
+                    "The imported dataset may be incomplete."
+                )
+
+        else:
+
+            st.warning(
+                "The API returned no MRP records."
+            )
+
+
+# ============================================================
+# MAIN DASHBOARD
+# ============================================================
+
+df = st.session_state.mrp_dataframe
+
+if df.empty:
+
+    st.info(
+        "No MRP data loaded. "
+        "Configure your API authentication "
+        "and click 'Import MRP Data'."
+    )
+
+    st.stop()
+
+
+# ============================================================
+# FILTERS
+# ============================================================
+
+st.subheader("🔎 Material Filters")
+
+filtered_df = df.copy()
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+
+    if "Plant" in filtered_df.columns:
+
+        plants = sorted(
+            filtered_df["Plant"]
+            .dropna()
+            .astype(str)
+            .unique()
+            .tolist()
+        )
+
+        selected_plants = st.multiselect(
+            "Plant",
+            options=plants,
+        )
+
+        if selected_plants:
+
+            filtered_df = filtered_df[
+                filtered_df["Plant"]
+                .astype(str)
+                .isin(selected_plants)
+            ]
+
+
+with col2:
+
+    if "Material N°" in filtered_df.columns:
+
+        material_search = st.text_input(
+            "Material Number",
+            placeholder="Search material...",
+        )
+
+        if material_search:
+
+            filtered_df = filtered_df[
+                filtered_df["Material N°"]
+                .astype(str)
+                .str.contains(
+                    material_search,
+                    case=False,
+                    regex=False,
+                    na=False,
+                )
+            ]
+
+
+with col3:
+
+    if "Material Description" in filtered_df.columns:
+
+        description_search = st.text_input(
+            "Material Description",
+            placeholder="Search description...",
+        )
+
+        if description_search:
+
+            filtered_df = filtered_df[
+                filtered_df["Material Description"]
+                .astype(str)
+                .str.contains(
+                    description_search,
+                    case=False,
+                    regex=False,
+                    na=False,
+                )
+            ]
+
+
+# ============================================================
+# KPI CALCULATIONS
+# ============================================================
+
+st.divider()
+
+total_records = len(filtered_df)
+
+total_materials = (
+    filtered_df["Material N°"].nunique()
+    if "Material N°" in filtered_df.columns
+    else 0
+)
+
+total_order_value = (
+    filtered_df["Planned Order Price"].sum()
+    if "Planned Order Price" in filtered_df.columns
+    else 0
+)
+
+average_material_price = (
+    filtered_df["Material Price"].mean()
+    if "Material Price" in filtered_df.columns
+    else 0
+)
+
+kpi1, kpi2, kpi3, kpi4 = st.columns(4)
+
+with kpi1:
+
+    st.metric(
+        "MRP Records",
+        f"{total_records:,}",
+    )
+
+with kpi2:
+
+    st.metric(
+        "Unique Materials",
+        f"{total_materials:,}",
+    )
+
+with kpi3:
+
+    st.metric(
+        "Total Planned Order Value",
+        f"{total_order_value:,.2f}",
+    )
+
+with kpi4:
+
+    st.metric(
+        "Average Material Price",
+        f"{average_material_price:,.2f}",
+    )
+
+
+# ============================================================
+# MATERIAL PRICE TABLE
+# ============================================================
+
+st.divider()
+
+st.subheader("💰 Material Price Information")
+
+preferred_columns = [
+    "Planned Order N°",
+    "Plant",
+    "Material N°",
+    "Material Description",
+    "Qty",
+    "Material Price",
+    "Planned Order Price",
+    "Calculated Order Value",
+    "Discipline",
+    "Gest.",
+    "Recommendation",
+    "Planned Order Status",
+    "FASD",
+]
+
+available_columns = [
+    column
+    for column in preferred_columns
+    if column in filtered_df.columns
+]
+
+display_df = filtered_df[
+    available_columns
+].copy()
+
+column_config = {}
+
+for column in [
+    "Material Price",
+    "Planned Order Price",
+    "Calculated Order Value",
+]:
+
+    if column in display_df.columns:
+
+        column_config[column] = (
+            st.column_config.NumberColumn(
+                column,
+                format="%.2f",
+            )
+        )
+
+st.dataframe(
+    display_df,
+    use_container_width=True,
+    hide_index=True,
+    column_config=column_config,
+)
+
+
+# ============================================================
+# MATERIAL PRICE ANALYSIS
+# ============================================================
+
+st.divider()
+
+st.subheader("📊 Material Price Analysis")
+
+if (
+    "Material N°" in filtered_df.columns
+    and "Material Price" in filtered_df.columns
+):
+
+    price_analysis = (
+        filtered_df
+        .groupby(
+            "Material N°",
+            dropna=False,
+        )
+        .agg(
+            Minimum_Price=(
+                "Material Price",
+                "min",
+            ),
+            Maximum_Price=(
+                "Material Price",
+                "max",
+            ),
+            Average_Price=(
+                "Material Price",
+                "mean",
+            ),
+            Price_Records=(
+                "Material Price",
+                "count",
+            ),
+        )
+        .reset_index()
+    )
+
+    price_analysis["Price Difference"] = (
+        price_analysis["Maximum_Price"]
+        - price_analysis["Minimum_Price"]
+    )
+
+    st.dataframe(
+        price_analysis,
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    inconsistent_prices = price_analysis[
+        price_analysis["Price Difference"] > 0.01
+    ]
+
+    if not inconsistent_prices.empty:
+
+        st.warning(
+            f"{len(inconsistent_prices)} materials "
+            "have different prices across MRP records."
+        )
+
+    else:
+
+        st.success(
+            "No material price differences detected "
+            "in the imported records."
+        )
+
+
+# ============================================================
+# EXPORT DATA
+# ============================================================
+
+st.divider()
+
+st.subheader("📥 Export Data")
+
+csv_data = filtered_df.to_csv(
+    index=False,
+    sep=";",
+    decimal=",",
+).encode("utf-8-sig")
+
+st.download_button(
+    label="Download MRP Data (CSV)",
+    data=csv_data,
+    file_name="MRP_Material_Prices_Angola.csv",
+    mime="text/csv",
+    use_container_width=True,
+)
+
+
+# ============================================================
+# API INFORMATION
+# ============================================================
+
+with st.expander("🔧 API Technical Information"):
+
+    st.write("**API Endpoint:**")
+
+    st.code(
+        API_URL,
+        language=None,
+    )
+
+    st.write("**HTTP Method:** POST")
+
+    st.write("**Country:** Angola")
+
+    st.write("**Material Price JSON Field:**")
+
+    st.code(
+        "materialPrice",
+        language=None,
+    )
+
+    st.write("**Pagination:** offset / count")
+
+    st.write(
+        "**Authentication:** Bearer Token"
+    )
+
+    st.info(
+        "Streamlit Session State retains imported data "
+        "during the current session. "
+        "It is not permanent database storage."
+    )
