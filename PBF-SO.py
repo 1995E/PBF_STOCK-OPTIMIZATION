@@ -2,36 +2,42 @@ import streamlit as st
 import pandas as pd
 import requests
 import sqlite3
-import io
 import json
-import zipfile
+import io
+
 from datetime import datetime
-from urllib.parse import urlparse
 
 # ============================================================
-# 1. STREAMLIT CONFIGURATION
+# 1. STREAMLIT PAGE CONFIGURATION
 # ============================================================
 
 st.set_page_config(
-    page_title="Material Stock Dashboard",
+    page_title="Material Price Dashboard",
     page_icon="📦",
     layout="wide"
 )
 
-st.title("📦 Material Stock Dashboard")
-st.caption("Material Availability on Stock - Angola")
+st.title("📦 Material Price Dashboard")
+
+st.caption(
+    "Material Price, Stock Quantity and Stock Valuation"
+)
 
 # ============================================================
 # 2. API CONFIGURATION
 # ============================================================
 
-DEFAULT_API_URL = (
-    "https://azrpscefappgwweb.scef.iasp.tgscloud.net/"
-    "api/v1/material/availability-on-stock/export?country=Angola"
+BASE_URL = (
+    "https://azrpscefappgwweb.scef.iasp.tgscloud.net"
 )
 
-DATABASE = "material_stock.db"
-TABLE_NAME = "material_stock"
+API_ENDPOINT = (
+    f"{BASE_URL}/api/v1/material/material-price"
+)
+
+DATABASE = "material_price.db"
+
+TABLE_NAME = "material_price"
 
 
 def get_secret(name, default=""):
@@ -41,20 +47,30 @@ def get_secret(name, default=""):
         return default
 
 
-API_URL = get_secret("API_URL", DEFAULT_API_URL)
-API_TOKEN = get_secret("API_TOKEN", "")
-API_COOKIE = get_secret("API_COOKIE", "")
+DEFAULT_TOKEN = get_secret("API_TOKEN", "")
+
+DEFAULT_COOKIE = get_secret("API_COOKIE", "")
 
 # ============================================================
-# 3. DATABASE FUNCTIONS
+# 3. DATABASE CONNECTION
 # ============================================================
 
 def get_connection():
-    return sqlite3.connect(DATABASE, timeout=30)
+
+    return sqlite3.connect(
+        DATABASE,
+        timeout=30
+    )
 
 
-def save_to_database(df):
+# ============================================================
+# 4. SAVE DATA
+# ============================================================
+
+def save_data(df):
+
     with get_connection() as conn:
+
         df.to_sql(
             TABLE_NAME,
             conn,
@@ -63,703 +79,575 @@ def save_to_database(df):
         )
 
 
-def load_from_database():
+# ============================================================
+# 5. LOAD DATA
+# ============================================================
+
+def load_data():
+
     try:
+
         with get_connection() as conn:
-            return pd.read_sql_query(
+
+            df = pd.read_sql_query(
                 f'SELECT * FROM "{TABLE_NAME}"',
                 conn
             )
+
+        return df
+
     except Exception:
+
         return pd.DataFrame()
 
 
 # ============================================================
-# 4. SESSION STATE
+# 6. SESSION STATE
 # ============================================================
 
-if "material_df" not in st.session_state:
-    st.session_state.material_df = load_from_database()
+if "material_price_df" not in st.session_state:
+
+    st.session_state.material_price_df = load_data()
 
 if "last_update" not in st.session_state:
+
     st.session_state.last_update = None
 
-if "diagnostics" not in st.session_state:
-    st.session_state.diagnostics = None
+if "api_error" not in st.session_state:
 
-# ============================================================
-# 5. RESPONSE PARSER
-# ============================================================
-
-def parse_response(response):
-
-    content = response.content
-    content_type = response.headers.get(
-        "Content-Type", ""
-    ).lower()
-
-    # Excel XLSX
-    if zipfile.is_zipfile(io.BytesIO(content)):
-        return pd.read_excel(
-            io.BytesIO(content),
-            engine="openpyxl"
-        )
-
-    # Excel XLS
-    if content.startswith(b"\xd0\xcf\x11\xe0"):
-        return pd.read_excel(
-            io.BytesIO(content),
-            engine="xlrd"
-        )
-
-    # CSV
-    if "csv" in content_type:
-        return pd.read_csv(io.BytesIO(content))
-
-    # JSON
-    if (
-        "json" in content_type
-        or content.lstrip().startswith((b"{", b"["))
-    ):
-        data = response.json()
-
-        if isinstance(data, list):
-            return pd.json_normalize(data)
-
-        if isinstance(data, dict):
-            for key in [
-                "data",
-                "items",
-                "results",
-                "records",
-                "content"
-            ]:
-                if isinstance(data.get(key), list):
-                    return pd.json_normalize(data[key])
-
-            return pd.json_normalize(data)
-
-    raise ValueError(
-        f"Unsupported response format: {content_type}"
-    )
-
-
-# ============================================================
-# 6. SAFE ERROR RESPONSE INSPECTION
-# ============================================================
-
-def inspect_error_response(response):
-
-    content_type = response.headers.get(
-        "Content-Type", ""
-    ).lower()
-
-    content = response.content[:5000]
-
-    # Avoid displaying arbitrary server responses because
-    # they may contain sensitive internal information.
-
-    if (
-        "json" in content_type
-        or content.lstrip().startswith((b"{", b"["))
-    ):
-        try:
-            data = response.json()
-
-            if isinstance(data, dict):
-                safe_fields = {}
-
-                for key in [
-                    "status",
-                    "statusCode",
-                    "error",
-                    "code",
-                    "message",
-                    "title"
-                ]:
-                    if key in data:
-                        safe_fields[key] = str(data[key])[:300]
-
-                return safe_fields or {
-                    "info": "JSON error response received."
-                }
-
-        except Exception:
-            pass
-
-    if not content:
-        return {"info": "Server returned an empty response."}
-
-    return {
-        "info": (
-            "The server returned an error response. "
-            "Review the API server logs for full details."
-        )
-    }
+    st.session_state.api_error = None
 
 
 # ============================================================
 # 7. API REQUEST FUNCTION
 # ============================================================
 
-def fetch_material_data(
-    api_url,
+def get_material_price(
+    material_number,
+    country,
+    plant,
     token,
-    cookie,
-    payload,
-    request_mode,
-    extra_headers,
-    timeout
+    cookie="",
+    custom_headers=None
 ):
 
-    diagnostics = {
-        "status": None,
-        "content_type": None,
-        "response_size": None,
-        "error": None,
-        "server_details": None
+    params = {
+        "materialNumber": material_number,
+        "country": country,
+        "plantId": plant
     }
+
+    headers = {
+        "Accept": "application/json"
+    }
+
+    # Bearer token authentication
+
+    if token:
+
+        clean_token = token.strip()
+
+        if clean_token.lower().startswith("bearer "):
+
+            clean_token = clean_token[7:].strip()
+
+        headers["Authorization"] = (
+            f"Bearer {clean_token}"
+        )
+
+    # Optional session cookie
+
+    if cookie:
+
+        headers["Cookie"] = cookie.strip()
+
+    # Optional custom headers
+
+    if custom_headers:
+
+        headers.update(custom_headers)
 
     try:
 
-        parsed = urlparse(api_url)
-
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise ValueError(
-                "Enter a valid HTTPS API endpoint."
-            )
-
-        headers = {
-            "Accept": (
-                "application/vnd.openxmlformats-officedocument."
-                "spreadsheetml.sheet, application/vnd.ms-excel, "
-                "application/json, */*"
-            )
-        }
-
-        # Bearer token
-        if token.strip():
-
-            clean_token = token.strip()
-
-            if clean_token.lower().startswith("bearer "):
-                clean_token = clean_token[7:].strip()
-
-            headers["Authorization"] = (
-                f"Bearer {clean_token}"
-            )
-
-        # Session cookie
-        if cookie.strip():
-            headers["Cookie"] = cookie.strip()
-
-        # Additional headers
-        if extra_headers:
-            headers.update(extra_headers)
-
-        request_args = {
-            "url": api_url,
-            "headers": headers,
-            "timeout": timeout,
-            "allow_redirects": False
-        }
-
-        # ----------------------------------------------------
-        # REQUEST BODY
-        # ----------------------------------------------------
-
-        if request_mode == "JSON":
-
-            request_args["json"] = (
-                payload if payload is not None else {}
-            )
-
-            headers["Content-Type"] = "application/json"
-
-        elif request_mode == "Form data":
-
-            request_args["data"] = (
-                payload if payload is not None else {}
-            )
-
-            headers["Content-Type"] = (
-                "application/x-www-form-urlencoded"
-            )
-
-        elif request_mode == "Raw JSON":
-
-            request_args["data"] = (
-                json.dumps(payload)
-                if payload is not None else ""
-            )
-
-            headers["Content-Type"] = "application/json"
-
-        # ----------------------------------------------------
-        # EXECUTE POST
-        # ----------------------------------------------------
-
-        response = requests.post(**request_args)
-
-        diagnostics["status"] = response.status_code
-
-        diagnostics["content_type"] = (
-            response.headers.get("Content-Type", "")
+        response = requests.get(
+            API_ENDPOINT,
+            params=params,
+            headers=headers,
+            timeout=120
         )
 
-        diagnostics["response_size"] = len(response.content)
+        # --------------------------------------------
+        # HTTP STATUS CHECK
+        # --------------------------------------------
 
-        # ----------------------------------------------------
-        # HTTP ERROR HANDLING
-        # ----------------------------------------------------
+        if response.status_code == 401:
 
-        if response.status_code >= 400:
-
-            diagnostics["server_details"] = (
-                inspect_error_response(response)
+            return None, (
+                "HTTP 401: Unauthorized. "
+                "Check your Bearer token."
             )
 
-            error_messages = {
-                400: "Bad Request: Check the JSON payload.",
-                401: "Unauthorized: Check your Bearer token.",
-                403: "Forbidden: Check access permissions.",
-                404: "Endpoint not found.",
-                405: "POST method not allowed.",
-                413: "Request payload is too large.",
-                415: "Unsupported Content-Type.",
-                429: "API rate limit exceeded.",
-                500: (
-                    "Internal Server Error. The server failed "
-                    "while processing the request."
-                ),
-                502: "Bad Gateway.",
-                503: "Service Unavailable.",
-                504: "Gateway Timeout."
-            }
+        if response.status_code == 403:
 
-            diagnostics["error"] = error_messages.get(
-                response.status_code,
-                f"HTTP error {response.status_code}"
+            return None, (
+                "HTTP 403: Access denied. "
+                "Check your API permissions."
             )
 
-            return None, diagnostics
+        if response.status_code == 404:
 
-        if 300 <= response.status_code < 400:
-            diagnostics["error"] = (
-                "The API returned a redirect. "
-                "Authentication or the endpoint may be incorrect."
+            return None, (
+                "HTTP 404: Endpoint not found."
             )
-            return None, diagnostics
+
+        if response.status_code == 500:
+
+            return None, (
+                "HTTP 500: Internal Server Error. "
+                "Verify material number, country, "
+                "plant ID and authentication."
+            )
 
         response.raise_for_status()
 
-        # ----------------------------------------------------
-        # CONVERT RESPONSE TO DATAFRAME
-        # ----------------------------------------------------
+        # --------------------------------------------
+        # CONVERT JSON RESPONSE
+        # --------------------------------------------
 
-        df = parse_response(response)
+        data = response.json()
 
-        if df.empty:
-            diagnostics["error"] = (
-                "The API returned an empty dataset."
-            )
-            return None, diagnostics
-
-        df.columns = df.columns.astype(str).str.strip()
-
-        df = df.dropna(how="all")
-
-        return df, diagnostics
+        return data, None
 
     except requests.exceptions.Timeout:
-        diagnostics["error"] = "API request timed out."
+
+        return None, "API request timed out."
 
     except requests.exceptions.ConnectionError:
-        diagnostics["error"] = (
-            "Connection failed. Check network access, "
-            "VPN, DNS, and firewall configuration."
+
+        return None, (
+            "Connection failed. Check network, "
+            "VPN and API accessibility."
         )
 
     except requests.exceptions.RequestException as e:
-        diagnostics["error"] = (
-            f"HTTP request failed: {type(e).__name__}"
-        )
 
-    except Exception as e:
-        diagnostics["error"] = (
-            f"Request processing failed: {str(e)}"
-        )
+        return None, str(e)
 
-    return None, diagnostics
+    except ValueError:
+
+        return None, (
+            "The API did not return valid JSON."
+        )
 
 
 # ============================================================
-# 8. SIDEBAR CONFIGURATION
+# 8. JSON TO DATAFRAME
+# ============================================================
+
+def convert_to_dataframe(data):
+
+    if isinstance(data, list):
+
+        df = pd.json_normalize(data)
+
+    elif isinstance(data, dict):
+
+        # Handle common API response structures
+
+        possible_keys = [
+            "data",
+            "items",
+            "results",
+            "content",
+            "materialPrices",
+            "prices"
+        ]
+
+        records = None
+
+        for key in possible_keys:
+
+            if isinstance(data.get(key), list):
+
+                records = data[key]
+
+                break
+
+        if records is not None:
+
+            df = pd.json_normalize(records)
+
+        else:
+
+            df = pd.json_normalize(data)
+
+    else:
+
+        df = pd.DataFrame()
+
+    if not df.empty:
+
+        df.columns = (
+            df.columns
+            .astype(str)
+            .str.strip()
+        )
+
+    return df
+
+
+# ============================================================
+# 9. SIDEBAR CONFIGURATION
 # ============================================================
 
 with st.sidebar:
 
     st.header("⚙️ API Configuration")
 
-    api_url = st.text_input(
+    st.text_input(
         "API Endpoint",
-        value=API_URL
+        value=API_ENDPOINT,
+        disabled=True
     )
 
     token = st.text_input(
         "Bearer Token",
-        value=API_TOKEN,
+        value=DEFAULT_TOKEN,
         type="password"
     )
 
     cookie = st.text_input(
-        "Session Cookie (if required)",
-        value=API_COOKIE,
+        "Session Cookie (Optional)",
+        value=DEFAULT_COOKIE,
         type="password"
     )
 
     st.divider()
 
-    st.subheader("Request Configuration")
+    st.subheader("Material Selection")
 
-    request_mode = st.selectbox(
-        "POST Request Body",
-        [
-            "No body",
-            "JSON",
-            "Raw JSON",
-            "Form data"
-        ],
-        index=1
+    material_number = st.text_input(
+        "Material Number",
+        value="1300018"
     )
 
-    payload_text = st.text_area(
-        "Request Payload",
-        value="",
-        height=180,
-        help=(
-            "Paste the complete JSON payload from "
-            "Chrome DevTools > Network > Payload."
-        )
+    country = st.text_input(
+        "Country",
+        value="Angola"
     )
 
-    st.caption(
-        "The exact payload must match the successful "
-        "browser request."
+    plant = st.text_input(
+        "Plant Code",
+        value="A070"
     )
 
     st.divider()
 
     st.subheader("Additional Headers")
 
-    extra_headers_text = st.text_area(
+    custom_headers_text = st.text_area(
         "Custom Headers (JSON)",
         value="",
-        height=100,
-        help=(
-            'Example: {"X-CSRF-Token": "token-value"}. '
-            "Use only headers required by the API."
-        )
+        height=100
     )
 
     st.divider()
 
-    timeout = st.number_input(
-        "Request Timeout (seconds)",
-        min_value=30,
-        max_value=600,
-        value=180,
-        step=30
-    )
-
     import_button = st.button(
-        "🔄 Import / Refresh API Data",
+        "🔄 Import Material Price",
         type="primary",
         use_container_width=True
     )
 
 
 # ============================================================
-# 9. IMPORT MATERIAL DATA
+# 10. IMPORT DATA
 # ============================================================
 
 if import_button:
 
+    custom_headers = {}
+
     valid_request = True
-    payload = None
-    extra_headers = {}
 
-    # Parse JSON payload
-    if request_mode != "No body":
-
-        if payload_text.strip():
-
-            try:
-                payload = json.loads(payload_text)
-
-            except json.JSONDecodeError as e:
-                st.error(f"Invalid JSON payload: {e}")
-                valid_request = False
-
-        else:
-            st.warning(
-                "No payload was entered. The request will "
-                "use an empty JSON object or form body."
-            )
-            payload = {}
-
-    # Parse custom headers
-    if extra_headers_text.strip():
+    if custom_headers_text.strip():
 
         try:
 
-            extra_headers = json.loads(
-                extra_headers_text
+            custom_headers = json.loads(
+                custom_headers_text
             )
 
-            if not isinstance(extra_headers, dict):
+            if not isinstance(custom_headers, dict):
+
                 raise ValueError(
                     "Headers must be a JSON object."
                 )
 
-            extra_headers = {
-                str(k): str(v)
-                for k, v in extra_headers.items()
-            }
-
         except Exception as e:
 
-            st.error(f"Invalid headers: {e}")
+            st.error(
+                f"Invalid custom headers: {e}"
+            )
+
             valid_request = False
+
+    if not material_number.strip():
+
+        st.error("Enter a material number.")
+
+        valid_request = False
+
+    if not plant.strip():
+
+        st.error("Enter a plant code.")
+
+        valid_request = False
 
     if valid_request:
 
         with st.spinner(
-            "Connecting to API and importing material data..."
+            "Retrieving material price information..."
         ):
 
-            df, diagnostics = fetch_material_data(
-                api_url=api_url,
+            data, error = get_material_price(
+                material_number=material_number,
+                country=country,
+                plant=plant,
                 token=token,
                 cookie=cookie,
-                payload=payload,
-                request_mode=request_mode,
-                extra_headers=extra_headers,
-                timeout=timeout
+                custom_headers=custom_headers
             )
 
-        st.session_state.diagnostics = diagnostics
+        if error:
 
-        if df is not None and not df.empty:
+            st.session_state.api_error = error
 
-            st.session_state.material_df = df
-
-            st.session_state.last_update = (
-                datetime.now().strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
-            )
-
-            try:
-
-                save_to_database(df)
-
-                st.success(
-                    f"Successfully imported {len(df):,} records."
-                )
-
-            except Exception as e:
-
-                st.warning(
-                    "Data imported successfully, but local "
-                    f"database storage failed: {e}"
-                )
+            st.error(error)
 
         else:
 
-            st.error(
-                diagnostics.get(
-                    "error",
-                    "Unable to import material data."
+            st.session_state.api_error = None
+
+            df = convert_to_dataframe(data)
+
+            if not df.empty:
+
+                # Add query identifiers if not returned
+                # by the API.
+
+                if "Material Number" not in df.columns:
+
+                    df["Material Number"] = material_number
+
+                if "Country" not in df.columns:
+
+                    df["Country"] = country
+
+                if "Requested Plant" not in df.columns:
+
+                    df["Requested Plant"] = plant
+
+                # Store dataframe
+
+                st.session_state.material_price_df = df
+
+                st.session_state.last_update = (
+                    datetime.now().strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    )
                 )
-            )
+
+                # Save database
+
+                try:
+
+                    save_data(df)
+
+                    st.success(
+                        f"Successfully imported "
+                        f"{len(df):,} records."
+                    )
+
+                except Exception as e:
+
+                    st.warning(
+                        "Data imported successfully, "
+                        f"but database storage failed: {e}"
+                    )
+
+            else:
+
+                st.warning(
+                    "The API returned an empty dataset."
+                )
 
 
 # ============================================================
-# 10. API DIAGNOSTICS
+# 11. MATERIAL PRICE DASHBOARD
 # ============================================================
 
-diagnostics = st.session_state.diagnostics
-
-if diagnostics:
-
-    with st.expander(
-        "🔍 API Diagnostics",
-        expanded=bool(diagnostics.get("error"))
-    ):
-
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            st.metric(
-                "HTTP Status",
-                diagnostics.get("status") or "N/A"
-            )
-
-        with col2:
-            st.write("Content-Type")
-            st.code(
-                diagnostics.get("content_type") or "Not provided"
-            )
-
-        with col3:
-            st.metric(
-                "Response Size (bytes)",
-                diagnostics.get("response_size") or 0
-            )
-
-        if diagnostics.get("error"):
-            st.error(diagnostics["error"])
-
-        if diagnostics.get("server_details"):
-
-            st.subheader("Server Error Details")
-
-            st.json(diagnostics["server_details"])
-
-        if diagnostics.get("status") == 500:
-
-            st.warning(
-                "HTTP 500 does not identify the root cause. "
-                "Compare the exact POST body, headers, "
-                "authentication and cookies with the "
-                "successful request in Chrome DevTools. "
-                "If they match, contact the API administrator "
-                "to investigate the server logs."
-            )
-
-
-# ============================================================
-# 11. MATERIAL STOCK DASHBOARD
-# ============================================================
-
-df = st.session_state.material_df
+df = st.session_state.material_price_df
 
 if df is not None and not df.empty:
 
     st.divider()
 
-    st.subheader("📊 Material Stock Overview")
+    st.subheader("📊 Material Price Overview")
 
-    # --------------------------------------------------------
-    # KPI CARDS
-    # --------------------------------------------------------
+    # ========================================================
+    # 12. NORMALIZE NUMERIC COLUMNS
+    # ========================================================
+
+    numeric_keywords = [
+        "price",
+        "stock quantity",
+        "stock value"
+    ]
+
+    for col in df.columns:
+
+        if any(
+            keyword in col.lower()
+            for keyword in numeric_keywords
+        ):
+
+            # Only convert columns containing numeric
+            # values or numeric strings.
+
+            converted = pd.to_numeric(
+                df[col],
+                errors="coerce"
+            )
+
+            if converted.notna().any():
+
+                df[col] = converted
+
+    # ========================================================
+    # 13. KPI CARDS
+    # ========================================================
 
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
+
         st.metric(
             "Total Records",
             f"{len(df):,}"
         )
 
+    # Stock Quantity
+
+    stock_qty_col = next(
+        (
+            col for col in df.columns
+            if "stock" in col.lower()
+            and "quantity" in col.lower()
+        ),
+        None
+    )
+
     with col2:
 
-        material_col = next(
-            (
-                col for col in [
-                    "Material",
-                    "Material Number",
-                    "Material Code"
-                ]
-                if col in df.columns
-            ),
-            None
-        )
+        if stock_qty_col:
 
-        total_materials = (
-            df[material_col].nunique()
-            if material_col else 0
-        )
+            total_qty = pd.to_numeric(
+                df[stock_qty_col],
+                errors="coerce"
+            ).sum()
+
+        else:
+
+            total_qty = 0
 
         st.metric(
-            "Unique Materials",
-            f"{total_materials:,}"
+            "Total Stock Quantity",
+            f"{total_qty:,.2f}"
         )
+
+    # Stock Value
+
+    stock_value_col = next(
+        (
+            col for col in df.columns
+            if "stock" in col.lower()
+            and "value" in col.lower()
+        ),
+        None
+    )
 
     with col3:
 
-        plant_col = next(
-            (
-                col for col in [
-                    "Plant",
-                    "Plant Code"
-                ]
-                if col in df.columns
-            ),
-            None
-        )
+        if stock_value_col:
 
-        total_plants = (
-            df[plant_col].nunique()
-            if plant_col else 0
-        )
+            total_value = pd.to_numeric(
+                df[stock_value_col],
+                errors="coerce"
+            ).sum()
+
+        else:
+
+            total_value = 0
 
         st.metric(
-            "Total Plants",
-            f"{total_plants:,}"
+            "Total Stock Value",
+            f"${total_value:,.2f}"
         )
+
+    # Valuation Type
+
+    valuation_col = next(
+        (
+            col for col in df.columns
+            if "valuation" in col.lower()
+        ),
+        None
+    )
 
     with col4:
 
-        dead_materials = 0
+        if valuation_col:
 
-        if "FASD" in df.columns:
-
-            dead_materials = (
-                df["FASD"]
-                .astype(str)
-                .str.strip()
-                .str.lower()
-                .eq("dead")
-                .sum()
+            total_valuations = (
+                df[valuation_col].nunique()
             )
 
+        else:
+
+            total_valuations = 0
+
         st.metric(
-            "Dead Materials",
-            f"{dead_materials:,}"
+            "Valuation Types",
+            total_valuations
         )
 
-    # --------------------------------------------------------
-    # FILTERS
-    # --------------------------------------------------------
+    # ========================================================
+    # 14. FILTERS
+    # ========================================================
 
     st.divider()
 
-    st.subheader("🔎 Material Filters")
+    st.subheader("🔎 Material Price Filters")
 
     filtered_df = df.copy()
 
     filter_columns = [
-        "Plant",
-        "Plant Code",
-        "Material Group",
-        "Material Discipline",
-        "Material Regime",
-        "Criticality",
-        "FASD",
-        "Availability Status",
-        "Blocking Status"
-    ]
-
-    available_filters = [
-        col for col in filter_columns
-        if col in df.columns
+        col for col in df.columns
+        if any(
+            term in col.lower()
+            for term in [
+                "plant",
+                "valuation",
+                "company",
+                "controller"
+            ]
+        )
     ]
 
     filter_grid = st.columns(3)
 
-    for i, column in enumerate(available_filters):
+    for i, column in enumerate(filter_columns):
 
         with filter_grid[i % 3]:
 
@@ -785,78 +673,28 @@ if df is not None and not df.empty:
                     .isin(selected)
                 ]
 
-    # --------------------------------------------------------
-    # MATERIAL SEARCH
-    # --------------------------------------------------------
-
-    search_text = st.text_input(
-        "Search Material",
-        placeholder=(
-            "Search by material number, description "
-            "or manufacturer"
-        )
-    )
-
-    if search_text.strip():
-
-        search_columns = [
-            col for col in filtered_df.columns
-            if any(
-                term in col.lower()
-                for term in [
-                    "material",
-                    "description",
-                    "manufacturer",
-                    "part number"
-                ]
-            )
-        ]
-
-        if search_columns:
-
-            mask = pd.Series(
-                False,
-                index=filtered_df.index
-            )
-
-            for column in search_columns:
-
-                mask |= (
-                    filtered_df[column]
-                    .astype(str)
-                    .str.contains(
-                        search_text,
-                        case=False,
-                        regex=False,
-                        na=False
-                    )
-                )
-
-            filtered_df = filtered_df[mask]
-
-    # --------------------------------------------------------
-    # DISPLAY DATA
-    # --------------------------------------------------------
+    # ========================================================
+    # 15. DATA TABLE
+    # ========================================================
 
     st.divider()
 
-    st.subheader("📋 Material Stock Data")
+    st.subheader("📋 Material Price Details")
 
     st.caption(
-        f"Showing {len(filtered_df):,} "
-        f"of {len(df):,} records"
+        f"Showing {len(filtered_df):,} records"
     )
 
     st.dataframe(
         filtered_df,
         use_container_width=True,
         hide_index=True,
-        height=550
+        height=500
     )
 
-    # --------------------------------------------------------
-    # EXCEL EXPORT
-    # --------------------------------------------------------
+    # ========================================================
+    # 16. DOWNLOAD EXCEL
+    # ========================================================
 
     output = io.BytesIO()
 
@@ -868,13 +706,13 @@ if df is not None and not df.empty:
         filtered_df.to_excel(
             writer,
             index=False,
-            sheet_name="Material Stock"
+            sheet_name="Material Price"
         )
 
     st.download_button(
-        "📥 Download Filtered Data",
+        "📥 Download Material Price Data",
         data=output.getvalue(),
-        file_name="material_stock_export.xlsx",
+        file_name="material_price.xlsx",
         mime=(
             "application/vnd.openxmlformats-officedocument."
             "spreadsheetml.sheet"
@@ -882,17 +720,20 @@ if df is not None and not df.empty:
         use_container_width=True
     )
 
+    # ========================================================
+    # 17. LAST UPDATE
+    # ========================================================
+
     if st.session_state.last_update:
 
         st.caption(
-            "Last successful refresh: "
+            "Last API Refresh: "
             f"{st.session_state.last_update}"
         )
 
 else:
 
     st.info(
-        "No material stock data available. "
-        "Configure the API endpoint, enter the correct "
-        "request payload, and click Import / Refresh API Data."
+        "Enter a material number and plant code, "
+        "then click 'Import Material Price'."
     )
