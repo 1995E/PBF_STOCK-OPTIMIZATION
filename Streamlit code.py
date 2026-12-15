@@ -1474,4 +1474,3 @@ else:
         "After extraction, saved records will be "
         "available to authorized applications."
     )
-
