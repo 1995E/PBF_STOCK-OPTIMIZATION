@@ -24,7 +24,7 @@ def get_engine():
 engine = get_engine()
 
 
-DATABASE TABLES
+
 
 TABLES = {
  "Material Overview": "material_overview",
