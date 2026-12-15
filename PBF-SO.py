@@ -10,7 +10,7 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 # ============================================================
-# 1. STREAMLIT PAGE CONFIGURATION
+# 1. STREAMLIT PAGE CONFIGURATION 
 # ============================================================
 
 st.set_page_config(
