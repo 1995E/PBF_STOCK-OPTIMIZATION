@@ -735,7 +735,7 @@ with st.sidebar:
 
     default_page_size = st.selectbox(
         "Records per page",
-        [50, 100, 250, 500, 1000],
+        [20000, 40000, 60000, 80000, 100000],
         index=1
     )
 
