@@ -1,832 +1,703 @@
 import streamlit as st
 import pandas as pd
-import sqlalchemy as sa
-
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL, make_url
-from sqlalchemy.pool import NullPool
-from sqlalchemy.exc import SQLAlchemyError
-
+import psycopg2
+from psycopg2.pool import ThreadedConnectionPool
+from psycopg2.extras import execute_values, Json
+from openpyxl import load_workbook
+from contextlib import contextmanager
+from datetime import datetime
 from io import BytesIO
-from datetime import datetime, timezone
-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
-import hashlib
+import math
+import time
+import json
 import re
 
 # ============================================================
-# 1. PAGE CONFIGURATION
+# 1. STREAMLIT CONFIGURATION
 # ============================================================
 
 st.set_page_config(
-    page_title="Material & Procurement Tracking Dashboard",
+    page_title="Inventory & Maintenance Database",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+st.markdown("""
+<style>
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+    }
+
+    div[data-testid="stMetric"] {
+        background-color: rgba(128, 128, 128, 0.08);
+        padding: 15px;
+        border-radius: 10px;
+        border: 1px solid rgba(128, 128, 128, 0.15);
+    }
+
+    div[data-testid="stTabs"] button {
+        font-weight: 600;
+    }
+
+    .main-title {
+        font-size: 28px;
+        font-weight: 700;
+        margin-bottom: 5px;
+    }
+
+    .subtitle {
+        color: gray;
+        font-size: 14px;
+        margin-bottom: 20px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 
 # ============================================================
 # 2. DATASET CONFIGURATION
 # ============================================================
 
 DATASETS = {
-    "Tracking WO": "tracking_wo",
-    "Material Overview per Plant": "material_plant",
-    "Material Overview per Price and Valuation Type": "material_price",
-    "Tracking PR": "tracking_pr",
-    "Tracking PO": "tracking_po"
+    "tracking_wo": {
+        "title": "Tracking WO",
+        "icon": "🔧",
+        "description": "Work Order Tracking Database"
+    },
+
+    "material_plant": {
+        "title": "Material Overview per Plant",
+        "icon": "📦",
+        "description": "Material Stock and Plant Database"
+    },
+
+    "material_price": {
+        "title": "Material Overview per Price and Valuation Type",
+        "icon": "💰",
+        "description": "Material Price and Valuation Database"
+    },
+
+    "tracking_pr": {
+        "title": "Tracking PR",
+        "icon": "📝",
+        "description": "Purchase Requisition Tracking Database"
+    },
+
+    "tracking_po": {
+        "title": "Tracking PO",
+        "icon": "🚚",
+        "description": "Purchase Order Tracking Database"
+    }
 }
 
-# ============================================================
-# 3. CUSTOM CSS
-# ============================================================
+BATCH_SIZE = 1000
+DEFAULT_PAGE_SIZE = 100
+MAX_PAGE_SIZE = 1000
 
-st.markdown("""
-<style>
-.main-title {
-    font-size: 30px;
-    font-weight: 700;
-    color: #1976D2;
-    margin-bottom: 5px;
-}
-
-.subtitle {
-    font-size: 15px;
-    color: #777;
-    margin-bottom: 25px;
-}
-
-div[data-testid="stMetric"] {
-    background-color: rgba(120, 140, 160, 0.08);
-    padding: 15px;
-    border-radius: 10px;
-    border: 1px solid rgba(120, 140, 160, 0.20);
-}
-</style>
-""", unsafe_allow_html=True)
 
 # ============================================================
-# 4. DATABASE URL NORMALIZATION
+# 3. DATABASE CONNECTION
 # ============================================================
 
-def normalize_database_url(raw_url):
-    """
-    Correct common PostgreSQL URL formatting errors.
+@st.cache_resource(show_spinner=False)
+def get_connection_pool(database_url):
 
-    Supports:
-    - postgres://
-    - postgresql://
-    - postgresql+psycopg2://
-    - Neon PostgreSQL SSL parameters
-
-    Does not modify the password or database name.
-    """
-
-    if not raw_url:
-        raise ValueError(
-            "DATABASE_URL is missing from Streamlit Secrets."
-        )
-
-    raw_url = str(raw_url).strip()
-
-    if raw_url.startswith("postgres://"):
-        raw_url = raw_url.replace(
-            "postgres://",
-            "postgresql://",
-            1
-        )
-
-    # Fix malformed SSL parameters appended to database name.
-    # Example:
-    # /SCEF-DATABASEsslmode=require&channel_binding=require
-    #
-    # Correct:
-    # /SCEF-DATABASE?sslmode=require&channel_binding=require
-
-    parts = urlsplit(raw_url)
-
-    path = parts.path
-    query = parts.query
-
-    match = re.search(
-        r"(?<![?&])sslmode=",
-        path,
-        flags=re.IGNORECASE
+    return ThreadedConnectionPool(
+        minconn=1,
+        maxconn=5,
+        dsn=database_url,
+        connect_timeout=15,
+        application_name="streamlit_inventory_dashboard"
     )
 
-    if match:
-        database_path = path[:match.start()]
-        misplaced_query = path[match.start():]
 
-        path = database_path
+@contextmanager
+def database_connection():
 
-        if query:
-            query = misplaced_query + "&" + query
-        else:
-            query = misplaced_query
-
-    # Ensure SSL is enabled for Neon PostgreSQL.
-    query_params = dict(parse_qsl(query, keep_blank_values=True))
-
-    query_params.setdefault("sslmode", "require")
-
-    normalized_url = urlunsplit((
-        parts.scheme,
-        parts.netloc,
-        path,
-        urlencode(query_params),
-        parts.fragment
-    ))
-
-    return normalized_url
-
-
-# ============================================================
-# 5. POSTGRESQL CONNECTION
-# ============================================================
-
-@st.cache_resource
-def get_engine():
-
-    raw_url = st.secrets.get("DATABASE_URL")
-
-    if not raw_url:
-        raise ValueError(
-            "DATABASE_URL is not configured in Streamlit Secrets."
-        )
-
-    database_url = normalize_database_url(raw_url)
-
-    parsed_url = make_url(database_url)
-
-    if not parsed_url.database:
-        raise ValueError(
-            "PostgreSQL database name is missing."
-        )
-
-    engine = create_engine(
-        parsed_url,
-        poolclass=NullPool,
-        connect_args={
-            "connect_timeout": 15
-        },
-        future=True
+    pool = get_connection_pool(
+        st.secrets["DATABASE_URL"]
     )
 
-    return engine
-
-
-def check_connection():
+    conn = pool.getconn()
 
     try:
-        engine = get_engine()
+        yield conn
 
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+    finally:
+        # Ensure that no abandoned transaction remains.
+        if not conn.closed:
+            conn.rollback()
 
-        return True, "Connected"
+        pool.putconn(conn)
+
+
+# ============================================================
+# 4. DATABASE INITIALIZATION
+# ============================================================
+
+@st.cache_resource(show_spinner=False)
+def initialize_database(database_url):
+
+    pool = get_connection_pool(database_url)
+    conn = pool.getconn()
+
+    try:
+
+        with conn.cursor() as cur:
+
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS datasets (
+                    dataset_key TEXT PRIMARY KEY,
+                    dataset_name TEXT NOT NULL,
+                    file_name TEXT,
+                    total_rows BIGINT DEFAULT 0,
+                    columns_json JSONB DEFAULT '[]'::jsonb,
+                    uploaded_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            """)
+
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS dataset_records (
+                    dataset_key TEXT NOT NULL,
+                    row_number BIGINT NOT NULL,
+                    row_data JSONB NOT NULL,
+
+                    PRIMARY KEY (
+                        dataset_key,
+                        row_number
+                    ),
+
+                    FOREIGN KEY (dataset_key)
+                    REFERENCES datasets(dataset_key)
+                    ON DELETE CASCADE
+                )
+            """)
+
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_dataset_records_dataset
+                ON dataset_records(dataset_key)
+            """)
+
+            for key, config in DATASETS.items():
+
+                cur.execute("""
+                    INSERT INTO datasets (
+                        dataset_key,
+                        dataset_name
+                    )
+                    VALUES (%s, %s)
+                    ON CONFLICT (dataset_key)
+                    DO UPDATE SET
+                        dataset_name = EXCLUDED.dataset_name
+                """, (
+                    key,
+                    config["title"]
+                ))
+
+        conn.commit()
+        return True
 
     except Exception:
-        return False, (
-            "Unable to connect to PostgreSQL. "
-            "Verify DATABASE_URL, database name, "
-            "credentials and SSL configuration."
-        )
+        conn.rollback()
+        raise
+
+    finally:
+        pool.putconn(conn)
 
 
 # ============================================================
-# 6. DATABASE INITIALIZATION
+# 5. DATABASE METADATA
 # ============================================================
 
-def initialize_database():
+def get_dataset_metadata(dataset_key):
 
-    engine = get_engine()
+    with database_connection() as conn:
 
-    with engine.begin() as conn:
+        with conn.cursor() as cur:
 
-        conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS dataset_metadata (
-                dataset_key VARCHAR(100) PRIMARY KEY,
-                filename TEXT,
-                sheet_name TEXT,
-                total_rows INTEGER,
-                total_columns INTEGER,
-                uploaded_at TIMESTAMPTZ,
-                file_hash TEXT
-            )
-        """))
+            cur.execute("""
+                SELECT
+                    dataset_name,
+                    file_name,
+                    total_rows,
+                    columns_json,
+                    uploaded_at
+                FROM datasets
+                WHERE dataset_key = %s
+            """, (dataset_key,))
 
+            result = cur.fetchone()
 
-# ============================================================
-# 7. DATABASE TABLE VALIDATION
-# ============================================================
+    if not result:
+        return None
 
-def validate_table_name(table_name):
-
-    if table_name not in DATASETS.values():
-        raise ValueError("Invalid dataset table name.")
-
-    return table_name
-
-
-def table_exists(table_name):
-
-    table_name = validate_table_name(table_name)
-
-    engine = get_engine()
-
-    inspector = sa.inspect(engine)
-
-    return inspector.has_table(table_name)
+    return {
+        "dataset_name": result[0],
+        "file_name": result[1],
+        "total_rows": result[2],
+        "columns": result[3] or [],
+        "uploaded_at": result[4]
+    }
 
 
-# ============================================================
-# 8. METADATA FUNCTIONS
-# ============================================================
+def get_all_metadata():
 
-def get_metadata(table_name):
+    with database_connection() as conn:
 
-    table_name = validate_table_name(table_name)
+        query = """
+            SELECT
+                dataset_key,
+                dataset_name,
+                file_name,
+                total_rows,
+                uploaded_at
+            FROM datasets
+            ORDER BY dataset_name
+        """
 
-    engine = get_engine()
-
-    query = text("""
-        SELECT
-            dataset_key,
-            filename,
-            sheet_name,
-            total_rows,
-            total_columns,
-            uploaded_at,
-            file_hash
-        FROM dataset_metadata
-        WHERE dataset_key = :table_name
-    """)
-
-    with engine.connect() as conn:
-
-        result = conn.execute(
+        return pd.read_sql_query(
             query,
-            {"table_name": table_name}
-        ).mappings().first()
-
-    return dict(result) if result else None
-
-
-# ============================================================
-# 9. LOAD DATA FROM POSTGRESQL
-# ============================================================
-
-@st.cache_data(ttl=300, show_spinner=False)
-def load_data(table_name, version=None):
-
-    table_name = validate_table_name(table_name)
-
-    if not table_exists(table_name):
-        return pd.DataFrame()
-
-    engine = get_engine()
-
-    with engine.connect() as conn:
-
-        df = pd.read_sql_table(
-            table_name,
-            con=conn
+            conn
         )
 
-    return df
+
+# ============================================================
+# 6. EXCEL PROCESSING
+# ============================================================
+
+def normalize_value(value):
+
+    if value is None:
+        return None
+
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return value.isoformat()
+
+    if isinstance(value, (int, float, str, bool)):
+        return value
+
+    return str(value)
+
+
+def normalize_headers(headers):
+
+    result = []
+    used = set()
+
+    for index, header in enumerate(headers):
+
+        if header is None or str(header).strip() == "":
+            name = f"Column_{index + 1}"
+        else:
+            name = str(header).strip()
+
+        original_name = name
+        counter = 2
+
+        while name in used:
+            name = f"{original_name}_{counter}"
+            counter += 1
+
+        used.add(name)
+        result.append(name)
+
+    return result
+
+
+def read_excel_batches(uploaded_file, batch_size=1000):
+
+    uploaded_file.seek(0)
+
+    workbook = load_workbook(
+        filename=uploaded_file,
+        read_only=True,
+        data_only=True
+    )
+
+    try:
+
+        worksheet = workbook.active
+
+        rows = worksheet.iter_rows(values_only=True)
+
+        try:
+            headers = normalize_headers(next(rows))
+        except StopIteration:
+            raise ValueError("The Excel worksheet is empty.")
+
+        yield ("headers", headers)
+
+        batch = []
+        row_number = 0
+
+        for row in rows:
+
+            if not row or all(value is None for value in row):
+                continue
+
+            row_number += 1
+
+            record = {
+                headers[index]: normalize_value(
+                    row[index] if index < len(row) else None
+                )
+                for index in range(len(headers))
+            }
+
+            batch.append((
+                row_number,
+                Json(record)
+            ))
+
+            if len(batch) >= batch_size:
+
+                yield ("batch", batch)
+
+                batch = []
+
+        if batch:
+            yield ("batch", batch)
+
+    finally:
+        workbook.close()
 
 
 # ============================================================
-# 10. PREPARE EXCEL DATA
+# 7. SAVE EXCEL DATA TO POSTGRESQL
 # ============================================================
 
-def prepare_dataframe(df):
-
-    df = df.copy()
-
-    # Remove completely empty rows.
-    df = df.dropna(how="all")
-
-    # Normalize column names.
-    df.columns = [
-        str(col).strip()
-        for col in df.columns
-    ]
-
-    if not df.columns.is_unique:
-        raise ValueError(
-            "Duplicate Excel column names detected."
-        )
-
-    if any(not col for col in df.columns):
-        raise ValueError(
-            "Empty Excel column names detected."
-        )
-
-    # PostgreSQL cannot store columns with unsupported
-    # mixed Python objects reliably.
-    #
-    # Convert mixed object columns to text while preserving
-    # native numeric and datetime columns.
-
-    for column in df.columns:
-
-        if df[column].dtype == "object":
-
-            non_null = df[column].dropna()
-
-            if len(non_null) == 0:
-                df[column] = df[column].astype("string")
-
-            else:
-                types = {
-                    type(value)
-                    for value in non_null
-                }
-
-                if len(types) > 1:
-                    df[column] = df[column].astype("string")
-
-    return df
-
-
-# ============================================================
-# 11. SAVE DATA TO POSTGRESQL
-# ============================================================
-
-def save_data(
-    table_name,
-    df,
-    filename,
-    sheet_name,
-    file_hash
+def save_excel_to_database(
+    uploaded_file,
+    dataset_key,
+    progress_bar,
+    status_text
 ):
 
-    table_name = validate_table_name(table_name)
+    start_time = time.time()
 
-    engine = get_engine()
+    total_rows = 0
+    headers = []
 
-    df = prepare_dataframe(df)
+    with database_connection() as conn:
 
-    with engine.begin() as conn:
+        try:
 
-        # Replace existing dataset.
-        df.to_sql(
-            name=table_name,
-            con=conn,
-            if_exists="replace",
-            index=False,
-            chunksize=500,
-            method="multi"
-        )
+            with conn.cursor() as cur:
 
-        # Update metadata.
-        conn.execute(text("""
-            INSERT INTO dataset_metadata (
-                dataset_key,
-                filename,
-                sheet_name,
-                total_rows,
-                total_columns,
-                uploaded_at,
-                file_hash
-            )
-            VALUES (
-                :dataset_key,
-                :filename,
-                :sheet_name,
-                :total_rows,
-                :total_columns,
-                :uploaded_at,
-                :file_hash
-            )
-            ON CONFLICT (dataset_key)
-            DO UPDATE SET
-                filename = EXCLUDED.filename,
-                sheet_name = EXCLUDED.sheet_name,
-                total_rows = EXCLUDED.total_rows,
-                total_columns = EXCLUDED.total_columns,
-                uploaded_at = EXCLUDED.uploaded_at,
-                file_hash = EXCLUDED.file_hash
-        """), {
-            "dataset_key": table_name,
-            "filename": filename,
-            "sheet_name": sheet_name,
-            "total_rows": len(df),
-            "total_columns": len(df.columns),
-            "uploaded_at": datetime.now(timezone.utc),
-            "file_hash": file_hash
-        })
-
-    load_data.clear()
-
-
-# ============================================================
-# 12. EXCEL READING FUNCTIONS
-# ============================================================
-
-@st.cache_data(show_spinner=False)
-def get_excel_sheets(file_bytes, filename):
-
-    excel_engine = (
-        "xlrd"
-        if filename.lower().endswith(".xls")
-        else "openpyxl"
-    )
-
-    with pd.ExcelFile(
-        BytesIO(file_bytes),
-        engine=excel_engine
-    ) as excel:
-
-        return excel.sheet_names
-
-
-@st.cache_data(show_spinner=False)
-def read_excel(file_bytes, filename, sheet_name):
-
-    excel_engine = (
-        "xlrd"
-        if filename.lower().endswith(".xls")
-        else "openpyxl"
-    )
-
-    return pd.read_excel(
-        BytesIO(file_bytes),
-        sheet_name=sheet_name,
-        engine=excel_engine
-    )
-
-
-# ============================================================
-# 13. EXCEL EXPORT
-# ============================================================
-
-def export_excel(df):
-
-    output = BytesIO()
-
-    with pd.ExcelWriter(
-        output,
-        engine="openpyxl"
-    ) as writer:
-
-        df.to_excel(
-            writer,
-            index=False,
-            sheet_name="Data"
-        )
-
-    return output.getvalue()
-
-
-# ============================================================
-# 14. FILE HASH
-# ============================================================
-
-def calculate_file_hash(file_bytes, sheet_name):
-
-    payload = (
-        file_bytes
-        + sheet_name.encode("utf-8")
-    )
-
-    return hashlib.sha256(payload).hexdigest()
-
-
-# ============================================================
-# 15. DATASET TAB
-# ============================================================
-
-def dataset_tab(dataset_name, table_name):
-
-    st.subheader(dataset_name)
-
-    metadata = get_metadata(table_name)
-
-    # --------------------------------------------------------
-    # DATASET STATUS
-    # --------------------------------------------------------
-
-    if metadata:
-
-        st.success(
-            "✅ Dataset available in PostgreSQL"
-        )
-
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            st.metric(
-                "Stored Records",
-                f"{metadata['total_rows']:,}"
-            )
-
-        with col2:
-            st.metric(
-                "Total Columns",
-                metadata["total_columns"]
-            )
-
-        with col3:
-
-            uploaded_at = metadata["uploaded_at"]
-
-            st.metric(
-                "Last Update (UTC)",
-                uploaded_at.strftime("%d/%m/%Y %H:%M")
-                if uploaded_at else "N/A"
-            )
-
-        st.caption(
-            f"File: {metadata['filename']} | "
-            f"Worksheet: {metadata['sheet_name']}"
-        )
-
-    else:
-
-        st.info(
-            "No dataset stored in PostgreSQL."
-        )
-
-    # --------------------------------------------------------
-    # EXCEL UPLOAD
-    # --------------------------------------------------------
-
-    with st.expander(
-        "📤 Upload / Update Excel Dataset",
-        expanded=metadata is None
-    ):
-
-        uploaded_file = st.file_uploader(
-            "Select Excel File",
-            type=["xlsx", "xls"],
-            key=f"upload_{table_name}"
-        )
-
-        if uploaded_file is not None:
-
-            file_bytes = uploaded_file.getvalue()
-
-            try:
-
-                sheets = get_excel_sheets(
-                    file_bytes,
-                    uploaded_file.name
+                # Serialize replacements of the same dataset.
+                cur.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                    (dataset_key,)
                 )
 
-                selected_sheet = st.selectbox(
-                    "Select Worksheet",
-                    sheets,
-                    key=f"sheet_{table_name}"
-                )
+                # Remove previous records.
+                # The transaction remains uncommitted until
+                # the entire new file is successfully inserted.
+                cur.execute("""
+                    DELETE FROM dataset_records
+                    WHERE dataset_key = %s
+                """, (dataset_key,))
 
-                df_upload = read_excel(
-                    file_bytes,
-                    uploaded_file.name,
-                    selected_sheet
-                )
-
-                df_upload = prepare_dataframe(
-                    df_upload
-                )
-
-                st.markdown("#### Excel Preview")
-
-                st.dataframe(
-                    df_upload.head(20),
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-                st.caption(
-                    f"{len(df_upload):,} rows | "
-                    f"{len(df_upload.columns)} columns"
-                )
-
-                file_hash = calculate_file_hash(
-                    file_bytes,
-                    selected_sheet
-                )
-
-                already_imported = (
-                    metadata is not None
-                    and metadata["file_hash"] == file_hash
-                )
-
-                if already_imported:
-
-                    st.info(
-                        "This file and worksheet are already "
-                        "stored in PostgreSQL."
-                    )
-
-                else:
-
-                    st.warning(
-                        "Saving will replace the existing "
-                        "dataset in this tab."
-                    )
-
-                if st.button(
-                    "💾 Save to PostgreSQL",
-                    type="primary",
-                    disabled=already_imported,
-                    key=f"save_{table_name}"
+                for item_type, content in read_excel_batches(
+                    uploaded_file,
+                    BATCH_SIZE
                 ):
 
-                    with st.spinner(
-                        "Saving data to PostgreSQL..."
-                    ):
+                    if item_type == "headers":
 
-                        save_data(
-                            table_name,
-                            df_upload,
-                            uploaded_file.name,
-                            selected_sheet,
-                            file_hash
+                        headers = content
+                        continue
+
+                    batch = content
+
+                    values = [
+                        (
+                            dataset_key,
+                            row_number,
+                            row_data
                         )
+                        for row_number, row_data in batch
+                    ]
 
-                    st.success(
-                        "Dataset saved successfully!"
+                    execute_values(
+                        cur,
+                        """
+                        INSERT INTO dataset_records (
+                            dataset_key,
+                            row_number,
+                            row_data
+                        )
+                        VALUES %s
+                        """,
+                        values,
+                        page_size=BATCH_SIZE
                     )
 
-                    st.rerun()
+                    total_rows += len(batch)
 
-            except Exception:
-
-                st.error(
-                    "Unable to import this Excel file. "
-                    "Check the file format, column names "
-                    "and PostgreSQL connection."
-                )
-
-    # --------------------------------------------------------
-    # LOAD DATABASE DATA
-    # --------------------------------------------------------
-
-    if not table_exists(table_name):
-        return
-
-    try:
-
-        version = (
-            metadata["uploaded_at"]
-            if metadata else None
-        )
-
-        df = load_data(
-            table_name,
-            version=version
-        )
-
-    except Exception:
-
-        st.error(
-            "Unable to retrieve the stored dataset."
-        )
-
-        return
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # SEARCH AND FILTER
-    # --------------------------------------------------------
-
-    st.markdown("### 🔎 Search & Filter")
-
-    col1, col2 = st.columns([1, 2])
-
-    with col1:
-
-        selected_column = st.selectbox(
-            "Search Column",
-            ["All Columns"] + df.columns.tolist(),
-            key=f"column_{table_name}"
-        )
-
-    with col2:
-
-        search_value = st.text_input(
-            "Search Value",
-            placeholder="Search records...",
-            key=f"search_{table_name}"
-        )
-
-    filtered_df = df.copy()
-
-    if search_value:
-
-        if selected_column == "All Columns":
-
-            mask = (
-                filtered_df
-                .astype(str)
-                .apply(
-                    lambda col: col.str.contains(
-                        search_value,
-                        case=False,
-                        regex=False,
-                        na=False
+                    status_text.text(
+                        f"Saving records: {total_rows:,}"
                     )
+
+                    # Indeterminate progress for Excel files
+                    # because row count is not known in advance.
+                    progress_bar.progress(
+                        min(
+                            0.95,
+                            0.05 + 0.90 * (
+                                1 - math.exp(-total_rows / 50000)
+                            )
+                        )
+                    )
+
+                cur.execute("""
+                    UPDATE datasets
+                    SET
+                        file_name = %s,
+                        total_rows = %s,
+                        columns_json = %s,
+                        uploaded_at = NOW()
+                    WHERE dataset_key = %s
+                """, (
+                    uploaded_file.name,
+                    total_rows,
+                    Json(headers),
+                    dataset_key
+                ))
+
+            conn.commit()
+
+            progress_bar.progress(1.0)
+
+            return {
+                "rows": total_rows,
+                "columns": len(headers),
+                "duration": round(
+                    time.time() - start_time,
+                    2
                 )
-                .any(axis=1)
+            }
+
+        except Exception:
+            conn.rollback()
+            raise
+
+
+# ============================================================
+# 8. PAGINATED DATA RETRIEVAL
+# ============================================================
+
+def get_filtered_record_count(
+    dataset_key,
+    search_text="",
+    filter_column=None,
+    filter_value=""
+):
+
+    conditions = [
+        "dataset_key = %s"
+    ]
+
+    parameters = [
+        dataset_key
+    ]
+
+    if search_text:
+
+        conditions.append(
+            "row_data::text ILIKE %s"
+        )
+
+        parameters.append(
+            f"%{search_text}%"
+        )
+
+    if filter_column and filter_value:
+
+        conditions.append(
+            "row_data ->> %s ILIKE %s"
+        )
+
+        parameters.extend([
+            filter_column,
+            f"%{filter_value}%"
+        ])
+
+    where_clause = " AND ".join(conditions)
+
+    query = f"""
+        SELECT COUNT(*)
+        FROM dataset_records
+        WHERE {where_clause}
+    """
+
+    with database_connection() as conn:
+
+        with conn.cursor() as cur:
+
+            cur.execute(
+                query,
+                parameters
             )
 
-        else:
+            return cur.fetchone()[0]
 
-            mask = (
-                filtered_df[selected_column]
-                .astype(str)
-                .str.contains(
-                    search_value,
-                    case=False,
-                    regex=False,
-                    na=False
-                )
+
+def load_database_page(
+    dataset_key,
+    columns,
+    page=1,
+    page_size=100,
+    search_text="",
+    filter_column=None,
+    filter_value=""
+):
+
+    page = max(1, int(page))
+
+    page_size = max(
+        1,
+        min(int(page_size), MAX_PAGE_SIZE)
+    )
+
+    offset = (page - 1) * page_size
+
+    conditions = [
+        "dataset_key = %s"
+    ]
+
+    parameters = [
+        dataset_key
+    ]
+
+    if search_text:
+
+        conditions.append(
+            "row_data::text ILIKE %s"
+        )
+
+        parameters.append(
+            f"%{search_text}%"
+        )
+
+    if filter_column and filter_value:
+
+        conditions.append(
+            "row_data ->> %s ILIKE %s"
+        )
+
+        parameters.extend([
+            filter_column,
+            f"%{filter_value}%"
+        ])
+
+    where_clause = " AND ".join(conditions)
+
+    query = f"""
+        SELECT
+            row_number,
+            row_data
+        FROM dataset_records
+        WHERE {where_clause}
+        ORDER BY row_number
+        LIMIT %s
+        OFFSET %s
+    """
+
+    parameters.extend([
+        page_size,
+        offset
+    ])
+
+    with database_connection() as conn:
+
+        with conn.cursor() as cur:
+
+            cur.execute(
+                query,
+                parameters
             )
 
-        filtered_df = filtered_df.loc[mask]
+            records = cur.fetchall()
 
-    # --------------------------------------------------------
-    # KPI METRICS
-    # --------------------------------------------------------
+    if not records:
 
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        st.metric(
-            "Total Records",
-            f"{len(df):,}"
+        return pd.DataFrame(
+            columns=["Row"] + columns
         )
 
-    with col2:
-        st.metric(
-            "Filtered Records",
-            f"{len(filtered_df):,}"
-        )
+    data = []
 
-    with col3:
-        st.metric(
-            "Total Columns",
-            len(df.columns)
-        )
+    for row_number, row_data in records:
 
-    # --------------------------------------------------------
-    # DATA DISPLAY
-    # --------------------------------------------------------
+        record = {
+            "Row": row_number
+        }
 
-    st.markdown("### 📋 Database Records")
+        record.update(row_data)
 
-    st.dataframe(
-        filtered_df,
-        use_container_width=True,
-        hide_index=True,
-        height=500
-    )
+        data.append(record)
 
-    # --------------------------------------------------------
-    # EXCEL EXPORT
-    # --------------------------------------------------------
+    df = pd.DataFrame(data)
 
-    st.download_button(
-        label="📥 Download Filtered Excel",
-        data=export_excel(filtered_df),
-        file_name=f"{table_name}_export.xlsx",
-        mime=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
-        ),
-        key=f"export_{table_name}"
+    ordered_columns = [
+        "Row"
+    ] + [
+        column
+        for column in columns
+        if column in df.columns
+    ]
+
+    return df.reindex(
+        columns=ordered_columns
     )
 
 
 # ============================================================
-# 16. INITIALIZE DATABASE
+# 9. DELETE DATASET CONTENT
 # ============================================================
 
-try:
+def clear_dataset(dataset_key):
 
-    initialize_database()
+    with database_connection() as conn:
 
-except Exception:
+        try:
 
-    st.error(
-        "Unable to initialize PostgreSQL database."
-    )
+            with conn.cursor() as cur:
 
-    st.warning(
-        "Check your DATABASE_URL in Streamlit Secrets. "
-        "Ensure the database name is correct and SSL "
-        "parameters are properly configured."
-    )
+                cur.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                    (dataset_key,)
+                )
 
-    st.stop()
+                cur.execute("""
+                    DELETE FROM dataset_records
+                    WHERE dataset_key = %s
+                """, (dataset_key,))
+
+                cur.execute("""
+                    UPDATE datasets
+                    SET
+                        file_name = NULL,
+                        total_rows = 0,
+                        columns_json = '[]'::jsonb,
+                        uploaded_at = NULL
+                    WHERE dataset_key = %s
+                """, (dataset_key,))
+
+            conn.commit()
+
+        except Exception:
+            conn.rollback()
+            raise
 
 
 # ============================================================
-# 17. SIDEBAR
+# 10. SIDEBAR
 # ============================================================
 
 with st.sidebar:
@@ -834,167 +705,475 @@ with st.sidebar:
     st.title("📊 Data Management")
 
     st.caption(
-        "Material & Procurement Tracking"
+        "Inventory & Maintenance Database"
     )
 
     st.divider()
 
-    st.subheader("PostgreSQL Status")
+    st.subheader("Database Connection")
 
-    connected, message = check_connection()
+    try:
 
-    if connected:
+        database_url = st.secrets["DATABASE_URL"]
 
-        st.success(
-            "🟢 Database Connected"
-        )
+        initialize_database(database_url)
 
-    else:
+        st.success("PostgreSQL connected")
+
+    except Exception as error:
 
         st.error(
-            "🔴 Database Disconnected"
+            "Database connection failed. "
+            "Check DATABASE_URL in Streamlit Secrets."
         )
 
-        st.caption(message)
+        st.stop()
 
     st.divider()
 
-    st.subheader("Stored Datasets")
+    st.subheader("Application Settings")
 
-    imported_count = 0
-
-    for name, table_name in DATASETS.items():
-
-        metadata = get_metadata(table_name)
-
-        if metadata:
-
-            imported_count += 1
-
-            st.success(
-                f"✅ {name}"
-            )
-
-        else:
-
-            st.warning(
-                f"⚪ {name}"
-            )
-
-    st.divider()
-
-    st.metric(
-        "Datasets Available",
-        f"{imported_count} / 5"
+    default_page_size = st.selectbox(
+        "Records per page",
+        [50, 100, 250, 500, 1000],
+        index=1
     )
 
-    if st.button("🔄 Refresh Data"):
+    st.info(
+        "Excel data is stored in PostgreSQL. "
+        "You do not need to upload files again "
+        "after restarting the application."
+    )
 
-        load_data.clear()
+    if st.button(
+        "🔄 Refresh Database",
+        use_container_width=True
+    ):
 
         st.rerun()
 
 
 # ============================================================
-# 18. MAIN DASHBOARD
+# 11. MAIN DASHBOARD HEADER
 # ============================================================
 
 st.markdown(
     '<div class="main-title">'
-    'Material & Procurement Tracking Dashboard'
+    'Inventory & Maintenance Database'
     '</div>',
     unsafe_allow_html=True
 )
 
 st.markdown(
     '<div class="subtitle">'
-    'PostgreSQL Integrated Data Management Platform'
+    'Excel Data Integration | PostgreSQL Storage | '
+    'Inventory & Maintenance Management'
     '</div>',
     unsafe_allow_html=True
 )
 
+
+# ============================================================
+# 12. GLOBAL DATABASE STATISTICS
+# ============================================================
+
+metadata_df = get_all_metadata()
+
+total_records = int(
+    metadata_df["total_rows"].sum()
+)
+
+loaded_datasets = int(
+    (
+        metadata_df["total_rows"] > 0
+    ).sum()
+)
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+
+    st.metric(
+        "Total Records",
+        f"{total_records:,}"
+    )
+
+with col2:
+
+    st.metric(
+        "Loaded Datasets",
+        f"{loaded_datasets}/5"
+    )
+
+with col3:
+
+    st.metric(
+        "Database",
+        "PostgreSQL"
+    )
+
 st.divider()
 
-# ============================================================
-# 19. CREATE FIVE TABS
-# ============================================================
-
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-
-    "🔧 Tracking WO",
-
-    "🏭 Material per Plant",
-
-    "💰 Material Price",
-
-    "📑 Tracking PR",
-
-    "📦 Tracking PO"
-
-])
 
 # ============================================================
-# TAB 1 - TRACKING WO
+# 13. DATASET TAB FUNCTION
 # ============================================================
 
-with tab1:
+def render_dataset_tab(dataset_key, config):
 
-    dataset_tab(
-        "Tracking WO",
-        "tracking_wo"
+    st.subheader(
+        f"{config['icon']} {config['title']}"
     )
 
-# ============================================================
-# TAB 2 - MATERIAL OVERVIEW PER PLANT
-# ============================================================
-
-with tab2:
-
-    dataset_tab(
-        "Material Overview per Plant",
-        "material_plant"
+    st.caption(
+        config["description"]
     )
 
-# ============================================================
-# TAB 3 - MATERIAL PRICE
-# ============================================================
-
-with tab3:
-
-    dataset_tab(
-        "Material Overview per Price and Valuation Type",
-        "material_price"
+    metadata = get_dataset_metadata(
+        dataset_key
     )
 
-# ============================================================
-# TAB 4 - TRACKING PR
-# ============================================================
+    # --------------------------------------------------------
+    # DATASET INFORMATION
+    # --------------------------------------------------------
 
-with tab4:
+    info_col1, info_col2, info_col3 = st.columns(3)
 
-    dataset_tab(
-        "Tracking PR",
-        "tracking_pr"
+    with info_col1:
+
+        st.metric(
+            "Stored Records",
+            f"{metadata['total_rows']:,}"
+        )
+
+    with info_col2:
+
+        st.metric(
+            "Columns",
+            len(metadata["columns"])
+        )
+
+    with info_col3:
+
+        last_update = metadata["uploaded_at"]
+
+        st.metric(
+            "Last Update",
+            last_update.strftime(
+                "%Y-%m-%d %H:%M"
+            ) if last_update else "Never"
+        )
+
+    st.divider()
+
+    # --------------------------------------------------------
+    # EXCEL UPLOAD
+    # --------------------------------------------------------
+
+    with st.expander(
+        "📤 Upload / Replace Excel Database",
+        expanded=metadata["total_rows"] == 0
+    ):
+
+        uploaded_file = st.file_uploader(
+            "Select Excel file",
+            type=["xlsx", "xlsm"],
+            key=f"upload_{dataset_key}"
+        )
+
+        if uploaded_file is not None:
+
+            st.write(
+                f"**File:** {uploaded_file.name}"
+            )
+
+            st.write(
+                f"**Size:** "
+                f"{uploaded_file.size / 1024 / 1024:.2f} MB"
+            )
+
+            if metadata["total_rows"] > 0:
+
+                st.warning(
+                    "Uploading this file will replace "
+                    "the existing records in this dataset."
+                )
+
+            confirm_replace = st.checkbox(
+                "Confirm database replacement",
+                value=metadata["total_rows"] == 0,
+                key=f"confirm_{dataset_key}"
+            )
+
+            if st.button(
+                "💾 Save Excel to Database",
+                type="primary",
+                disabled=not confirm_replace,
+                key=f"save_{dataset_key}"
+            ):
+
+                progress_bar = st.progress(0)
+
+                status_text = st.empty()
+
+                try:
+
+                    result = save_excel_to_database(
+                        uploaded_file,
+                        dataset_key,
+                        progress_bar,
+                        status_text
+                    )
+
+                    st.success(
+                        f"Successfully saved "
+                        f"{result['rows']:,} records "
+                        f"and {result['columns']} columns "
+                        f"in {result['duration']} seconds."
+                    )
+
+                    st.rerun()
+
+                except Exception as error:
+
+                    st.error(
+                        f"Upload failed: {error}"
+                    )
+
+                    st.info(
+                        "The previous database contents "
+                        "were preserved because the "
+                        "transaction was rolled back."
+                    )
+
+    # --------------------------------------------------------
+    # DATABASE VIEWER
+    # --------------------------------------------------------
+
+    st.subheader("🔎 Database Explorer")
+
+    if metadata["total_rows"] == 0:
+
+        st.info(
+            "No records are currently stored. "
+            "Upload an Excel file to begin."
+        )
+
+        return
+
+    columns = metadata["columns"]
+
+    # --------------------------------------------------------
+    # SEARCH AND FILTERS
+    # --------------------------------------------------------
+
+    search_col1, search_col2 = st.columns(2)
+
+    with search_col1:
+
+        search_text = st.text_input(
+            "Search across all columns",
+            placeholder="Enter keyword...",
+            key=f"search_{dataset_key}"
+        )
+
+    with search_col2:
+
+        filter_column = st.selectbox(
+            "Filter by column",
+            ["All Columns"] + columns,
+            key=f"filter_col_{dataset_key}"
+        )
+
+    filter_value = ""
+
+    if filter_column != "All Columns":
+
+        filter_value = st.text_input(
+            "Column contains",
+            key=f"filter_value_{dataset_key}"
+        )
+
+    else:
+
+        filter_column = None
+
+    # --------------------------------------------------------
+    # COUNT MATCHING RECORDS
+    # --------------------------------------------------------
+
+    with st.spinner("Loading database records..."):
+
+        filtered_count = get_filtered_record_count(
+            dataset_key,
+            search_text,
+            filter_column,
+            filter_value
+        )
+
+    st.caption(
+        f"Showing results from "
+        f"{filtered_count:,} matching records."
     )
 
-# ============================================================
-# TAB 5 - TRACKING PO
-# ============================================================
+    # --------------------------------------------------------
+    # PAGINATION
+    # --------------------------------------------------------
 
-with tab5:
+    page_size = default_page_size
 
-    dataset_tab(
-        "Tracking PO",
-        "tracking_po"
+    total_pages = max(
+        1,
+        math.ceil(filtered_count / page_size)
     )
 
+    page = st.number_input(
+        "Page",
+        min_value=1,
+        max_value=total_pages,
+        value=1,
+        step=1,
+        key=f"page_{dataset_key}"
+    )
+
+    # --------------------------------------------------------
+    # LOAD ONLY CURRENT PAGE
+    # --------------------------------------------------------
+
+    df = load_database_page(
+        dataset_key=dataset_key,
+        columns=columns,
+        page=page,
+        page_size=page_size,
+        search_text=search_text,
+        filter_column=filter_column,
+        filter_value=filter_value
+    )
+
+    # --------------------------------------------------------
+    # DISPLAY DATA
+    # --------------------------------------------------------
+
+    st.dataframe(
+        df,
+        use_container_width=True,
+        hide_index=True,
+        height=450
+    )
+
+    st.caption(
+        f"Page {page:,} of {total_pages:,} | "
+        f"{len(df):,} displayed records | "
+        f"{filtered_count:,} matching records"
+    )
+
+    # --------------------------------------------------------
+    # DOWNLOAD CURRENT PAGE
+    # --------------------------------------------------------
+
+    download_col1, download_col2 = st.columns(2)
+
+    with download_col1:
+
+        csv_data = df.to_csv(
+            index=False
+        ).encode("utf-8-sig")
+
+        st.download_button(
+            label="⬇️ Download Displayed Records",
+            data=csv_data,
+            file_name=f"{dataset_key}_page_{page}.csv",
+            mime="text/csv",
+            use_container_width=True,
+            key=f"download_{dataset_key}"
+        )
+
+    with download_col2:
+
+        if st.button(
+            "🔄 Refresh Records",
+            use_container_width=True,
+            key=f"refresh_{dataset_key}"
+        ):
+
+            st.rerun()
+
+    # --------------------------------------------------------
+    # DATABASE MAINTENANCE
+    # --------------------------------------------------------
+
+    with st.expander(
+        "⚙️ Database Maintenance"
+    ):
+
+        st.warning(
+            "Clearing this dataset permanently removes "
+            "all its stored records."
+        )
+
+        confirm_delete = st.checkbox(
+            "I confirm that I want to delete "
+            "this dataset's records",
+            key=f"delete_confirm_{dataset_key}"
+        )
+
+        if st.button(
+            "🗑️ Clear Dataset",
+            disabled=not confirm_delete,
+            key=f"delete_{dataset_key}"
+        ):
+
+            try:
+
+                clear_dataset(dataset_key)
+
+                st.success(
+                    "Dataset cleared successfully."
+                )
+
+                st.rerun()
+
+            except Exception as error:
+
+                st.error(
+                    f"Deletion failed: {error}"
+                )
+
+
 # ============================================================
-# 20. FOOTER
+# 14. CREATE FIVE INDEPENDENT TABS
+# ============================================================
+
+tab_names = [
+    f"{config['icon']} {config['title']}"
+    for config in DATASETS.values()
+]
+
+tabs = st.tabs(
+    tab_names
+)
+
+for tab, (dataset_key, config) in zip(
+    tabs,
+    DATASETS.items()
+):
+
+    with tab:
+
+        render_dataset_tab(
+            dataset_key,
+            config
+        )
+
+
+# ============================================================
+# 15. FOOTER
 # ============================================================
 
 st.divider()
 
 st.caption(
-    "Material & Procurement Tracking Dashboard | "
-    "PostgreSQL Database Integration"
+    "Inventory & Maintenance Database | "
+    "Streamlit + PostgreSQL | "
+    "Persistent Data Storage"
 )
