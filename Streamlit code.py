@@ -17,7 +17,7 @@ import re
 # ============================================================
 
 st.set_page_config(
-    page_title="Inventory & Maintenance Database",
+    page_title="Inventory & Maintenance Database", 
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
