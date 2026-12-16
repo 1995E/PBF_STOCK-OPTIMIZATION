@@ -3,10 +3,15 @@ import pandas as pd
 import sqlalchemy as sa
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.pool import NullPool
+from sqlalchemy.exc import SQLAlchemyError
+
 from io import BytesIO
 from datetime import datetime, timezone
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 import hashlib
+import re
 
 # ============================================================
 # 1. PAGE CONFIGURATION
@@ -32,7 +37,7 @@ DATASETS = {
 }
 
 # ============================================================
-# 3. CUSTOM STYLE
+# 3. CUSTOM CSS
 # ============================================================
 
 st.markdown("""
@@ -56,28 +61,115 @@ div[data-testid="stMetric"] {
     border-radius: 10px;
     border: 1px solid rgba(120, 140, 160, 0.20);
 }
-
-div[data-testid="stDataFrame"] {
-    border-radius: 8px;
-}
 </style>
 """, unsafe_allow_html=True)
 
 # ============================================================
-# 4. POSTGRESQL CONNECTION
+# 4. DATABASE URL NORMALIZATION
+# ============================================================
+
+def normalize_database_url(raw_url):
+    """
+    Correct common PostgreSQL URL formatting errors.
+
+    Supports:
+    - postgres://
+    - postgresql://
+    - postgresql+psycopg2://
+    - Neon PostgreSQL SSL parameters
+
+    Does not modify the password or database name.
+    """
+
+    if not raw_url:
+        raise ValueError(
+            "DATABASE_URL is missing from Streamlit Secrets."
+        )
+
+    raw_url = str(raw_url).strip()
+
+    if raw_url.startswith("postgres://"):
+        raw_url = raw_url.replace(
+            "postgres://",
+            "postgresql://",
+            1
+        )
+
+    # Fix malformed SSL parameters appended to database name.
+    # Example:
+    # /SCEF-DATABASEsslmode=require&channel_binding=require
+    #
+    # Correct:
+    # /SCEF-DATABASE?sslmode=require&channel_binding=require
+
+    parts = urlsplit(raw_url)
+
+    path = parts.path
+    query = parts.query
+
+    match = re.search(
+        r"(?<![?&])sslmode=",
+        path,
+        flags=re.IGNORECASE
+    )
+
+    if match:
+        database_path = path[:match.start()]
+        misplaced_query = path[match.start():]
+
+        path = database_path
+
+        if query:
+            query = misplaced_query + "&" + query
+        else:
+            query = misplaced_query
+
+    # Ensure SSL is enabled for Neon PostgreSQL.
+    query_params = dict(parse_qsl(query, keep_blank_values=True))
+
+    query_params.setdefault("sslmode", "require")
+
+    normalized_url = urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        path,
+        urlencode(query_params),
+        parts.fragment
+    ))
+
+    return normalized_url
+
+
+# ============================================================
+# 5. POSTGRESQL CONNECTION
 # ============================================================
 
 @st.cache_resource
 def get_engine():
 
-    database_url = st.secrets["DATABASE_URL"]
+    raw_url = st.secrets.get("DATABASE_URL")
+
+    if not raw_url:
+        raise ValueError(
+            "DATABASE_URL is not configured in Streamlit Secrets."
+        )
+
+    database_url = normalize_database_url(raw_url)
+
+    parsed_url = make_url(database_url)
+
+    if not parsed_url.database:
+        raise ValueError(
+            "PostgreSQL database name is missing."
+        )
 
     engine = create_engine(
-        database_url,
+        parsed_url,
         poolclass=NullPool,
         connect_args={
-            "connect_timeout": 10
-        }
+            "connect_timeout": 15
+        },
+        future=True
     )
 
     return engine
@@ -93,12 +185,16 @@ def check_connection():
 
         return True, "Connected"
 
-    except Exception as e:
-        return False, str(e)
+    except Exception:
+        return False, (
+            "Unable to connect to PostgreSQL. "
+            "Verify DATABASE_URL, database name, "
+            "credentials and SSL configuration."
+        )
 
 
 # ============================================================
-# 5. DATABASE INITIALIZATION
+# 6. DATABASE INITIALIZATION
 # ============================================================
 
 def initialize_database():
@@ -121,13 +217,20 @@ def initialize_database():
 
 
 # ============================================================
-# 6. DATABASE FUNCTIONS
+# 7. DATABASE TABLE VALIDATION
 # ============================================================
+
+def validate_table_name(table_name):
+
+    if table_name not in DATASETS.values():
+        raise ValueError("Invalid dataset table name.")
+
+    return table_name
+
 
 def table_exists(table_name):
 
-    if table_name not in DATASETS.values():
-        return False
+    table_name = validate_table_name(table_name)
 
     engine = get_engine()
 
@@ -136,7 +239,13 @@ def table_exists(table_name):
     return inspector.has_table(table_name)
 
 
+# ============================================================
+# 8. METADATA FUNCTIONS
+# ============================================================
+
 def get_metadata(table_name):
+
+    table_name = validate_table_name(table_name)
 
     engine = get_engine()
 
@@ -163,11 +272,14 @@ def get_metadata(table_name):
     return dict(result) if result else None
 
 
+# ============================================================
+# 9. LOAD DATA FROM POSTGRESQL
+# ============================================================
+
 @st.cache_data(ttl=300, show_spinner=False)
 def load_data(table_name, version=None):
 
-    if table_name not in DATASETS.values():
-        raise ValueError("Invalid dataset")
+    table_name = validate_table_name(table_name)
 
     if not table_exists(table_name):
         return pd.DataFrame()
@@ -184,6 +296,64 @@ def load_data(table_name, version=None):
     return df
 
 
+# ============================================================
+# 10. PREPARE EXCEL DATA
+# ============================================================
+
+def prepare_dataframe(df):
+
+    df = df.copy()
+
+    # Remove completely empty rows.
+    df = df.dropna(how="all")
+
+    # Normalize column names.
+    df.columns = [
+        str(col).strip()
+        for col in df.columns
+    ]
+
+    if not df.columns.is_unique:
+        raise ValueError(
+            "Duplicate Excel column names detected."
+        )
+
+    if any(not col for col in df.columns):
+        raise ValueError(
+            "Empty Excel column names detected."
+        )
+
+    # PostgreSQL cannot store columns with unsupported
+    # mixed Python objects reliably.
+    #
+    # Convert mixed object columns to text while preserving
+    # native numeric and datetime columns.
+
+    for column in df.columns:
+
+        if df[column].dtype == "object":
+
+            non_null = df[column].dropna()
+
+            if len(non_null) == 0:
+                df[column] = df[column].astype("string")
+
+            else:
+                types = {
+                    type(value)
+                    for value in non_null
+                }
+
+                if len(types) > 1:
+                    df[column] = df[column].astype("string")
+
+    return df
+
+
+# ============================================================
+# 11. SAVE DATA TO POSTGRESQL
+# ============================================================
+
 def save_data(
     table_name,
     df,
@@ -192,37 +362,25 @@ def save_data(
     file_hash
 ):
 
-    if table_name not in DATASETS.values():
-        raise ValueError("Invalid dataset")
+    table_name = validate_table_name(table_name)
 
     engine = get_engine()
 
-    # Normalize column names to avoid SQL column conflicts.
-    df = df.copy()
-    df.columns = [str(col).strip() for col in df.columns]
+    df = prepare_dataframe(df)
 
-    if not df.columns.is_unique:
-        raise ValueError(
-            "Excel contains duplicate column names."
-        )
-
-    if any(not col for col in df.columns):
-        raise ValueError(
-            "Excel contains empty column names."
-        )
-
-    # Use one transaction for data and metadata.
     with engine.begin() as conn:
 
+        # Replace existing dataset.
         df.to_sql(
             name=table_name,
             con=conn,
             if_exists="replace",
             index=False,
-            chunksize=1000,
+            chunksize=500,
             method="multi"
         )
 
+        # Update metadata.
         conn.execute(text("""
             INSERT INTO dataset_metadata (
                 dataset_key,
@@ -264,46 +422,44 @@ def save_data(
 
 
 # ============================================================
-# 7. EXCEL READING
+# 12. EXCEL READING FUNCTIONS
 # ============================================================
 
 @st.cache_data(show_spinner=False)
 def get_excel_sheets(file_bytes, filename):
 
-    engine = (
+    excel_engine = (
         "xlrd"
         if filename.lower().endswith(".xls")
         else "openpyxl"
     )
 
-    excel = pd.ExcelFile(
+    with pd.ExcelFile(
         BytesIO(file_bytes),
-        engine=engine
-    )
+        engine=excel_engine
+    ) as excel:
 
-    return excel.sheet_names
+        return excel.sheet_names
 
 
 @st.cache_data(show_spinner=False)
 def read_excel(file_bytes, filename, sheet_name):
 
-    engine = (
+    excel_engine = (
         "xlrd"
         if filename.lower().endswith(".xls")
         else "openpyxl"
     )
 
-    df = pd.read_excel(
+    return pd.read_excel(
         BytesIO(file_bytes),
         sheet_name=sheet_name,
-        engine=engine
+        engine=excel_engine
     )
-
-    return df
 
 
 # ============================================================
-# 8. EXCEL EXPORT
+# 13. EXCEL EXPORT
 # ============================================================
 
 def export_excel(df):
@@ -325,7 +481,7 @@ def export_excel(df):
 
 
 # ============================================================
-# 9. FILE HASH
+# 14. FILE HASH
 # ============================================================
 
 def calculate_file_hash(file_bytes, sheet_name):
@@ -339,7 +495,7 @@ def calculate_file_hash(file_bytes, sheet_name):
 
 
 # ============================================================
-# 10. DATASET TAB
+# 15. DATASET TAB
 # ============================================================
 
 def dataset_tab(dataset_name, table_name):
@@ -354,7 +510,9 @@ def dataset_tab(dataset_name, table_name):
 
     if metadata:
 
-        st.success("Dataset available in PostgreSQL")
+        st.success(
+            "✅ Dataset available in PostgreSQL"
+        )
 
         col1, col2, col3 = st.columns(3)
 
@@ -366,11 +524,12 @@ def dataset_tab(dataset_name, table_name):
 
         with col2:
             st.metric(
-                "Columns",
+                "Total Columns",
                 metadata["total_columns"]
             )
 
         with col3:
+
             uploaded_at = metadata["uploaded_at"]
 
             st.metric(
@@ -387,7 +546,7 @@ def dataset_tab(dataset_name, table_name):
     else:
 
         st.info(
-            "No data stored in PostgreSQL for this dataset."
+            "No dataset stored in PostgreSQL."
         )
 
     # --------------------------------------------------------
@@ -428,7 +587,11 @@ def dataset_tab(dataset_name, table_name):
                     selected_sheet
                 )
 
-                st.write("Excel Preview")
+                df_upload = prepare_dataframe(
+                    df_upload
+                )
+
+                st.markdown("#### Excel Preview")
 
                 st.dataframe(
                     df_upload.head(20),
@@ -458,13 +621,15 @@ def dataset_tab(dataset_name, table_name):
                         "stored in PostgreSQL."
                     )
 
-                st.warning(
-                    "Importing will replace the existing "
-                    "dataset in this tab."
-                )
+                else:
+
+                    st.warning(
+                        "Saving will replace the existing "
+                        "dataset in this tab."
+                    )
 
                 if st.button(
-                    "Save to PostgreSQL",
+                    "💾 Save to PostgreSQL",
                     type="primary",
                     disabled=already_imported,
                     key=f"save_{table_name}"
@@ -488,10 +653,12 @@ def dataset_tab(dataset_name, table_name):
 
                     st.rerun()
 
-            except Exception as e:
+            except Exception:
 
                 st.error(
-                    f"Excel import error: {e}"
+                    "Unable to import this Excel file. "
+                    "Check the file format, column names "
+                    "and PostgreSQL connection."
                 )
 
     # --------------------------------------------------------
@@ -513,10 +680,10 @@ def dataset_tab(dataset_name, table_name):
             version=version
         )
 
-    except Exception as e:
+    except Exception:
 
         st.error(
-            f"Unable to load dataset: {e}"
+            "Unable to retrieve the stored dataset."
         )
 
         return
@@ -543,8 +710,8 @@ def dataset_tab(dataset_name, table_name):
 
         search_value = st.text_input(
             "Search Value",
-            key=f"search_{table_name}",
-            placeholder="Search records..."
+            placeholder="Search records...",
+            key=f"search_{table_name}"
         )
 
     filtered_df = df.copy()
@@ -583,7 +750,7 @@ def dataset_tab(dataset_name, table_name):
         filtered_df = filtered_df.loc[mask]
 
     # --------------------------------------------------------
-    # METRICS
+    # KPI METRICS
     # --------------------------------------------------------
 
     col1, col2, col3 = st.columns(3)
@@ -620,7 +787,7 @@ def dataset_tab(dataset_name, table_name):
     )
 
     # --------------------------------------------------------
-    # EXPORT
+    # EXCEL EXPORT
     # --------------------------------------------------------
 
     st.download_button(
@@ -636,25 +803,30 @@ def dataset_tab(dataset_name, table_name):
 
 
 # ============================================================
-# 11. INITIALIZE DATABASE
+# 16. INITIALIZE DATABASE
 # ============================================================
 
 try:
 
     initialize_database()
 
-except Exception as e:
+except Exception:
 
     st.error(
         "Unable to initialize PostgreSQL database."
     )
 
-    st.exception(e)
+    st.warning(
+        "Check your DATABASE_URL in Streamlit Secrets. "
+        "Ensure the database name is correct and SSL "
+        "parameters are properly configured."
+    )
+
     st.stop()
 
 
 # ============================================================
-# 12. SIDEBAR
+# 17. SIDEBAR
 # ============================================================
 
 with st.sidebar:
@@ -672,9 +844,17 @@ with st.sidebar:
     connected, message = check_connection()
 
     if connected:
-        st.success("🟢 Database Connected")
+
+        st.success(
+            "🟢 Database Connected"
+        )
+
     else:
-        st.error("🔴 Database Disconnected")
+
+        st.error(
+            "🔴 Database Disconnected"
+        )
+
         st.caption(message)
 
     st.divider()
@@ -711,11 +891,12 @@ with st.sidebar:
     if st.button("🔄 Refresh Data"):
 
         load_data.clear()
+
         st.rerun()
 
 
 # ============================================================
-# 13. MAIN PAGE
+# 18. MAIN DASHBOARD
 # ============================================================
 
 st.markdown(
@@ -735,7 +916,7 @@ st.markdown(
 st.divider()
 
 # ============================================================
-# 14. CREATE TABS
+# 19. CREATE FIVE TABS
 # ============================================================
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
@@ -808,7 +989,7 @@ with tab5:
     )
 
 # ============================================================
-# 15. FOOTER
+# 20. FOOTER
 # ============================================================
 
 st.divider()
