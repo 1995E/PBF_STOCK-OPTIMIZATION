@@ -258,14 +258,6 @@ csv = filtered_df.to_csv(
     index=False
 ).encode("utf-8")
 
-st.download_button(
-    label="Download CSV",
-    data=csv,
-    file_name=f"{selected_table}.csv",
-    mime="text/csv"
-)
-
-
 # =====================================================
 # FOOTER
 # =====================================================
