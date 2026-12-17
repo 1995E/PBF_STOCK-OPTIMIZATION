@@ -246,24 +246,6 @@ else:
     st.info(
         "No numeric columns available for visualization."
     )
-
-
-# =====================================================
-# EXPORT DATA
-# =====================================================
-
-st.subheader("Export Data")
-
-csv = filtered_df.to_csv(
-    index=False
-).encode("utf-8")
-
-# =====================================================
-# FOOTER
-# =====================================================
-
 st.divider()
 
-st.caption(
-    "PostgreSQL Connected Dashboard | Streamlit"
 )
