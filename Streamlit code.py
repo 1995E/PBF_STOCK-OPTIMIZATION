@@ -246,6 +246,4 @@ else:
     st.info(
         "No numeric columns available for visualization."
     )
-st.divider()
 
-)
